@@ -1,8 +1,8 @@
 /*
   A magazine description shaped as Mixam's is (./catalog's PRODUCT_URL, as
   read on 2026-12-05), cut down to what the tests need: two sizes, a coated
-  and an uncoated paper, the four bindings, and covers that can and can't be
-  laminated. The ids are Mixam's.
+  and an uncoated paper, the four bindings, and covers (satin, gloss and
+  uncoated) that can and can't be laminated. The ids are Mixam's.
 */
 
 const pageCounts = (pur = 1000) => [
@@ -87,6 +87,18 @@ export const inventedProduct = {
             },
             { id: 2, label: "100lb Cover", supportsLamination: true },
           ],
+        },
+      ],
+    },
+    {
+      id: 2,
+      label: "Gloss",
+      substrateGroup: "COATED",
+      allowLamination: true,
+      substrateColours: [
+        {
+          colour: "NONE",
+          weights: [{ id: 1, label: "80lb Cover", supportsLamination: true }],
         },
       ],
     },

@@ -18,7 +18,7 @@ const start = startOf(catalog);
 const priced = (choice: Choice) =>
   problemWith(choice.spec, choice, catalog) === null;
 
-test("starts on the Hare's magazine, with Mixam's satin, gloss-laminated cover", () => {
+test("starts on the Hare's magazine, with a gloss cover and no lamination", () => {
   expect(start).toEqual({
     spec: {
       size: "IN_8_5_X_11",
@@ -28,11 +28,11 @@ test("starts on the Hare's magazine, with Mixam's satin, gloss-laminated cover",
       weight: 8,
       binding: "STAPLED",
       cover: {
-        paper: 1,
+        paper: 2,
         weight: 1,
         colours: "PROCESS",
         inside: true,
-        finish: "GLOSS",
+        finish: "NONE",
       },
     },
     copies: 1500,
@@ -45,9 +45,14 @@ test("moves what a change rules out to the nearest Mixam prints", () => {
   expect(fit({ ...start, pages: 300 }, catalog).pages).toBe(100);
   expect(fit({ ...start, pages: 10 }, catalog).pages).toBe(12);
 
-  /* perfect binding needs a cover, and more pages than a staple's least */
+  /* perfect binding needs a cover (Mixam's, laminated, when there was
+     none), and more pages than a staple's least */
   const perfect = fit(
-    { ...start, pages: 8, spec: { ...start.spec, binding: "PUR" } },
+    {
+      ...start,
+      pages: 8,
+      spec: { ...start.spec, binding: "PUR", cover: null },
+    },
     catalog,
   );
   expect(perfect.spec.cover?.finish).toBe("GLOSS");

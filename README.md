@@ -208,7 +208,7 @@ the shipping postcode, the quantities on the curve and the magazine the page
 starts on are set in code (`src/lib/services/mixam/quote.ts`,
 `src/components/print/print-state.ts`). That starting magazine is the one the Hare
 prints: 1,500 Letter copies of 20 pages on 80lb Text satin, stapled, with an
-80lb Cover satin cover printed inside and gloss laminated. The quantity curve is linear by default, spaced to show runs of one to
+80lb Cover gloss cover printed inside and not laminated. The quantity curve is linear by default, spaced to show runs of one to
 three thousand well, with a switch to a log scale for the whole range.
 
 Mixam has no public API for this. The page asks, from the browser, the same two

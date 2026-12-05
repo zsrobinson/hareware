@@ -16,10 +16,9 @@ import {
 export type Choice = { spec: Spec; copies: number; pages: number };
 
 /*
-  The magazine the page starts on, as the Hare chose it: 1,500 Letter
-  copies of 20 pages, stapled, with a cover. The papers are Mixam's own
-  start: 80lb Text satin inside, and an 80lb Cover satin cover, printed
-  inside and out and gloss laminated.
+  The magazine the page starts on, as the Hare prints it: 1,500 Letter
+  copies of 20 pages on Mixam's starting paper (80lb Text satin), stapled,
+  with an 80lb Cover gloss cover printed inside and out and not laminated.
 */
 export const HARE = { size: "IN_8_5_X_11", pages: 20, copies: 1500 };
 
@@ -38,7 +37,12 @@ export function startOf(catalog: Catalog): Choice {
     binding: catalog.bindings[0]!.id,
     cover: null,
   };
-  spec.cover = startCover(catalog, spec);
+  spec.cover = { ...startCover(catalog, spec)!, finish: "NONE" };
+  const gloss = catalog.coverPapers.find((p) => /gloss/i.test(p.label));
+  const weight =
+    gloss?.weights.find((w) => w.label === "80lb Cover") ?? gloss?.weights[0];
+  if (gloss && weight)
+    spec.cover = { ...spec.cover, paper: gloss.id, weight: weight.id };
   return fit({ spec, copies: HARE.copies, pages: HARE.pages }, catalog);
 }
 

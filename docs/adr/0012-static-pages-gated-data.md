@@ -3,6 +3,8 @@
 **Status:** Accepted — 2026-11-07. Amends ADR 0007: the gate moves from the
 admin pages to the APIs that hold their data. Supersedes ADR 0005 (deleted).
 Amended by ADR 0014: Charts is no longer a page, and `/charts` forwards.
+Amended by ADR 0016: the Worker's routes no longer run through Astro, and
+the Sheet's token is shared between isolates.
 
 ## Context
 

@@ -1,5 +1,3 @@
-/* named with a leading underscore so Astro does not route it: a test under
-   src/pages became an endpoint, and pulled vitest into the Worker bundle */
 import { afterEach, expect, test, vi } from "vitest";
 
 /* `cloudflare:workers` exists only in workerd, so it is stubbed per test */
@@ -12,12 +10,12 @@ const SECRET = "a".repeat(64);
 
 const call = (env: Record<string, string>, auth?: string, query = "") => {
   Object.assign(workers.env, env);
-  return (POST as (c: unknown) => Promise<Response>)({
-    request: new Request(`https://hareware.test/api/automations/run${query}`, {
+  return POST(
+    new Request(`https://hareware.test/api/automations/run${query}`, {
       method: "POST",
       headers: auth ? { authorization: auth } : {},
     }),
-  });
+  );
 };
 
 afterEach(() => {
@@ -69,12 +67,12 @@ test("says it could not check a signed-in editor during an outage", async () => 
     DISCORD_BOT_TOKEN: "bot",
   });
 
-  const response = await (POST as (c: unknown) => Promise<Response>)({
-    request: new Request("https://hareware.test/api/automations/run", {
+  const response = await POST(
+    new Request("https://hareware.test/api/automations/run", {
       method: "POST",
       headers: { cookie },
     }),
-  });
+  );
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 

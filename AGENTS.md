@@ -36,7 +36,8 @@ src/components/archive/                 the archive pages' islands
   views.ts                              the starter set of views
   saved-views · view-writes             the board's views, read from the Sheet
                                         and written back
-src/pages/api/                          the routes those answer
+src/server/                             the Worker's routes, and the router
+                                        that answers them
 ```
 
 Four outside systems, and everything about talking to one lives in its folder:
@@ -93,14 +94,19 @@ too (`~/lib/services/mixam/read`; Mixam turns away Cloudflare's servers), and th
 the Worker hands out only what needs a secret. A new route under `/api` or
 `/auth` must stay well under 10 ms of CPU: no parsing article bodies, no
 building the archive, no linkedom (a dev dependency, for tests only).
-`/api/wordpress` passes WordPress's cached answers to the browser, answered in
-`src/worker.ts` ahead of Astro, whose pipeline alone would cost several times
-as much (ADR 0012). `/api/stats` is answered there too, behind the gate, with a
-WordPress administrator's application password: it GETs only the Jetpack stats
-`passStats()` allow-lists. Keep both out of `src/pages`, and never read or
-parse the body there. Anything
-else under `src/pages` must be `export const prerender = true`. A test file
-under `src/pages` must start with `_`, or Astro routes it and bundles vitest.
+**Astro builds the pages and does not run in the Worker** ([ADR 0016](docs/adr/0016-the-worker-without-astro.md)): its
+request pipeline cost more CPU than most routes' own work. Every route the
+Worker answers is a module under `src/server`, exporting `GET` or `POST` as a
+plain `(request) => Response`, and a row in `ROUTES` in `~/server/router`,
+which also sets the security headers (keep them in step with
+`public/_headers`) and refuses a cross-site form POST as Astro did.
+`router.test.ts` fails if a module there has no row. `/api/wordpress` passes
+WordPress's cached answers to the browser, and `/api/stats` answers behind
+the gate with a WordPress administrator's application password: it GETs only
+the Jetpack stats `passStats()` allow-lists. Both are prefixes, answered in
+`~/server/forward`; never read or parse the body there. `src/pages` holds
+only `.astro` pages, each `export const prerender = true`: an endpoint there
+would work under `astro dev` and be the 404 page once deployed.
 
 ## Working here
 

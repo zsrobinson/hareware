@@ -1,10 +1,17 @@
 /* The invocation log: what HareWare did, and nothing authoritative. ADR 0007. */
 
-import { drizzle } from "drizzle-orm/d1";
-import { and, desc, eq } from "drizzle-orm";
-import { invocations, type Invocation, type Row } from "./db/schema";
+import type { Invocation, Row } from "./db/schema";
 
 export type { Invocation, Row };
+
+/*
+  Plain D1 statements rather than drizzle's query builder: the builder cost
+  about half a millisecond of CPU a query on a fresh isolate, of the 10 ms a
+  request gets (ADR 0016). `./db/schema` is still the table's one description,
+  which drizzle-kit writes the migrations from; keep these columns in step
+  with it.
+*/
+const COLUMNS = "id, at, source, action, outcome, summary, actor";
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -18,21 +25,38 @@ export async function record(
   if (!db) return;
 
   try {
-    await drizzle(db)
-      .insert(invocations)
-      .values({ ...entry, at: now() });
+    await db
+      .prepare(
+        "insert into invocations (at, source, action, outcome, summary, actor) values (?, ?, ?, ?, ?, ?)",
+      )
+      .bind(
+        now(),
+        entry.source,
+        entry.action,
+        entry.outcome,
+        entry.summary,
+        entry.actor ?? null,
+      )
+      .run();
   } catch (error) {
     console.error("[log] could not record an invocation", error);
   }
 }
 
-/** the newest invocations, for the log page */
-export function recent(db: D1Database, limit = 100): Promise<Row[]> {
-  return drizzle(db)
-    .select()
-    .from(invocations)
-    .orderBy(desc(invocations.at))
-    .limit(limit);
+/** the newest invocations of these actions, for the log page */
+export async function recent(
+  db: D1Database,
+  actions: Row["action"][],
+  limit = 100,
+): Promise<Row[]> {
+  if (actions.length === 0) return [];
+  const { results } = await db
+    .prepare(
+      `select ${COLUMNS} from invocations where action in (${actions.map(() => "?").join(", ")}) order by at desc limit ?`,
+    )
+    .bind(...actions, limit)
+    .all<Row>();
+  return results;
 }
 
 /**
@@ -47,14 +71,12 @@ export async function lastOutcome(
   if (!db) return null;
 
   try {
-    const [row] = await drizzle(db)
-      .select({ outcome: invocations.outcome })
-      .from(invocations)
-      .where(
-        and(eq(invocations.action, action), eq(invocations.source, source)),
+    const row = await db
+      .prepare(
+        "select outcome from invocations where action = ? and source = ? order by at desc limit 1",
       )
-      .orderBy(desc(invocations.at))
-      .limit(1);
+      .bind(action, source)
+      .first<Pick<Row, "outcome">>();
 
     return row?.outcome ?? null;
   } catch (error) {

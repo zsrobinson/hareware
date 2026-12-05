@@ -278,8 +278,8 @@ curl -X POST \
   "https://hareware.zsrobinson.com/api/automations/run?dry=1"
 ```
 
-The content type is required: Astro rejects a cross-site `POST` that looks like
-a form submission. `?dry=1` reports what it would post without posting, and
+The content type is required: the Worker rejects a cross-site `POST` that
+looks like a form submission. `?dry=1` reports what it would post without posting, and
 `?silent=1` posts but notifies nobody. **Use `?dry=1` the first time**: an
 unqualified trigger posts to `#instagram-posting` for real.
 

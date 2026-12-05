@@ -1,11 +1,8 @@
 import { env } from "cloudflare:workers";
-import type { APIRoute } from "astro";
 import { adminAccess } from "~/lib/admin";
 import { refusal } from "~/lib/admin-api";
 import { ALL, runAutomations, type Which } from "~/lib/automations/run";
 import { automation } from "~/lib/automations/registry";
-
-export const prerender = false;
 
 /** a constant-time comparison */
 function matches(given: string, expected: string) {
@@ -24,7 +21,7 @@ function matches(given: string, expected: string) {
   @Editorial Board session. The secret goes in the header because Cloudflare
   logs urls.
 */
-export const POST: APIRoute = async ({ request }) => {
+export const POST = async (request: Request): Promise<Response> => {
   const expected = env.REMINDERS_TRIGGER_SECRET;
 
   if (!expected) {

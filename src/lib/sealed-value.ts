@@ -30,7 +30,27 @@ function fromBase64Url(value: string) {
  */
 export type Purpose = "session" | "oauth-state";
 
-async function hmacKey(secret: string, purpose: Purpose) {
+/*
+  one derived key per secret and purpose for the life of the isolate: every
+  gated request unseals the session, and deriving costs two imports and a
+  signature. A rotated secret arrives with a new version, which is a new
+  isolate, but it is part of the key all the same
+*/
+const keys = new Map<string, Promise<CryptoKey>>();
+
+function hmacKey(secret: string, purpose: Purpose) {
+  const id = `${purpose}\0${secret}`;
+  let key = keys.get(id);
+  if (!key) {
+    key = deriveKey(secret, purpose);
+    /* a failed derivation is not kept, so the next request tries again */
+    key.catch(() => keys.delete(id));
+    keys.set(id, key);
+  }
+  return key;
+}
+
+async function deriveKey(secret: string, purpose: Purpose) {
   /*
     HMAC over a fixed label is a standard way to derive a subkey, and needs no
     dependency: distinct labels give unrelated keys

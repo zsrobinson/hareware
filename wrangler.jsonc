@@ -3,9 +3,9 @@
   "name": "hareware",
   "compatibility_date": "2026-09-02",
 
-  // nothing of ours imports a node builtin any more, and every route answered
-  // without this flag under wrangler dev (2026-11-08), but Astro's own runtime
-  // still calls Buffer for base64, so dropping it could fail only in production
+  // nothing of ours imports a node builtin, and Astro no longer runs in the
+  // Worker (ADR 0016), but `astro dev` still does, through the adapter; kept
+  // until a dev run shows it unneeded
   "compatibility_flags": ["nodejs_compat"],
 
   // without this Cloudflare ignores the Worker's own cache-control headers:
@@ -23,8 +23,8 @@
     },
   ],
 
-  // the adapter's entrypoint has no `scheduled()`; src/worker.ts adds one and
-  // still answers fetch through the adapter
+  // answers /api and /auth from its own table (src/server/router.ts) and runs
+  // the cron; Astro only builds the pages (ADR 0016)
   "main": "./src/worker.ts",
 
   // hourly, since crons are UTC and src/lib/eastern.ts picks the Eastern hour.

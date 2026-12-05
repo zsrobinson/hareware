@@ -313,15 +313,15 @@ export type Quote = Point & ({ offers: Offer[] } | { problem: string });
 type RawOffer = { price?: unknown; date?: unknown; printType?: unknown };
 
 /**
- * Mixam's answer as its offers, cheapest first. Throws on any other shape,
- * so a change on Mixam's side is a failure rather than a price of zero
+ * Mixam's answer as its offers, cheapest first: none when it has no way to
+ * print the magazine. Throws on any other shape, so a change on Mixam's side
+ * is a failure rather than a price of zero
  */
 export function offersOf(body: unknown): Offer[] {
   const table = (body as { offerTable?: unknown })?.offerTable;
   const currency = (body as { currency?: { currencyCode?: unknown } })?.currency
     ?.currencyCode;
-  if (!Array.isArray(table) || table.length === 0)
-    throw new Error("Mixam answered without a price");
+  if (!Array.isArray(table)) throw new Error("Mixam answered without a price");
   if (currency !== "USD")
     throw new Error(`Mixam answered in ${String(currency)}`);
   return table

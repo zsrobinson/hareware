@@ -90,6 +90,26 @@ function useWidth() {
 
 const HEIGHT = 220;
 const MARGIN = { top: 12, right: 16, bottom: 28, left: 64 };
+/* room inside the plot, so the first and last points clear the axis labels */
+const INSET = 12;
+
+/* the points the curve skips, and why, grouped by why: "No price at 4 and
+   100 pages: Mixam won't print this." */
+function gaps(failed: Quote[], along: "copies" | "pages") {
+  const by = new Map<string, number[]>();
+  for (const q of failed)
+    if ("problem" in q)
+      by.set(q.problem, [...(by.get(q.problem) ?? []), q[along]]);
+  const list = (xs: number[]) => {
+    const words = xs.map((n) => n.toLocaleString("en-US"));
+    return words.length < 2
+      ? words.join("")
+      : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+  };
+  return [...by]
+    .map(([why, xs]) => `No price at ${list(xs)} ${along}: ${why}.`)
+    .join(" ");
+}
 
 export function PriceChart({
   title,
@@ -138,11 +158,15 @@ export function PriceChart({
   const plotH = HEIGHT - MARGIN.top - MARGIN.bottom;
   const xs = plotted.map((p) => p.x);
   const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
+  const span = Math.max(plotW - 2 * INSET, 1);
   const scaleX = (v: number) => {
     if (hi === lo) return plotW / 2;
-    return log
-      ? ((Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) * plotW
-      : ((v - lo) / (hi - lo)) * plotW;
+    return (
+      INSET +
+      (log
+        ? ((Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo))) * span
+        : ((v - lo) / (hi - lo)) * span)
+    );
   };
   const x = (v: number) => MARGIN.left + scaleX(v);
   const peak = Math.max(...plotted.map((p) => p.y), 0);
@@ -390,6 +414,10 @@ export function PriceChart({
           </div>
         )}
       </div>
+
+      {plotted.length > 0 && failed.length > 0 && (
+        <p className="text-muted-foreground text-xs">{gaps(failed, along)}</p>
+      )}
 
       <Collapsible>
         <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-xs font-medium">

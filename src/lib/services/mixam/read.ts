@@ -76,6 +76,10 @@ export function readQuote(
     if (response.status === 400)
       return { ...point, problem: "Mixam won't print this" };
     if (!response.ok) throw new Error(`Mixam answered ${response.status}`);
-    return { ...point, offers: offersOf(await response.json()) };
+    const offers = offersOf(await response.json());
+    /* and to some it will, by its own options: an empty table */
+    return offers.length > 0
+      ? { ...point, offers }
+      : { ...point, problem: "Mixam has no price for this" };
   });
 }

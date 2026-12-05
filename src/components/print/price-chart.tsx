@@ -228,7 +228,13 @@ export function PriceChart({
   };
 
   const shown = active !== null ? plotted[active] : null;
-  const presses = [...new Set(plotted.map((p) => p.best.press))];
+  // the legend keeps one order, Digital before Offset, whichever comes first here
+  const order = Object.keys(PRESS_COLOR);
+  const rank = (press: string) =>
+    order.includes(press) ? order.indexOf(press) : order.length;
+  const presses = [...new Set(plotted.map((p) => p.best.press))].sort(
+    (a, b) => rank(a) - rank(b),
+  );
 
   return (
     <section className="space-y-3">

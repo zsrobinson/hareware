@@ -4,6 +4,7 @@ import {
   ImageIcon,
   MailIcon,
   NewspaperIcon,
+  PrinterIcon,
   SettingsIcon,
   TriangleAlertIcon,
   TypeIcon,
@@ -37,6 +38,7 @@ export const toolsNav: NavItem[] = [
 export const adminNav: NavItem[] = [
   { href: "/articles", label: "Articles", icon: NewspaperIcon },
   { href: "/people", label: "People", icon: UsersIcon },
+  { href: "/print", label: "Print Pricing", icon: PrinterIcon },
   { href: "/problems", label: "Problems", icon: TriangleAlertIcon },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
   { href: "/reminder", label: "Social Reminder", icon: BellIcon },

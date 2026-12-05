@@ -6,7 +6,9 @@
   InDesign Export for the same article.
 */
 
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import type { Catalog } from "~/lib/services/mixam/catalog";
+import type { Quote } from "~/lib/services/mixam/quote";
 import type { ReminderView } from "~/lib/reminder-view";
 import { toArticleLink } from "~/lib/services/wordpress/article-url";
 import { NEWSLETTER_COUNT } from "~/lib/services/wordpress/urls";
@@ -51,3 +53,23 @@ export const reminderQuery = queryOptions({
   queryFn: () => fetchGated<ReminderView>("/api/reminder.json"),
   staleTime: 30_000,
 });
+
+/* Mixam changes prices now and then; the Worker keeps both for hours too */
+const PRINT_FRESH_MS = 60 * 60_000;
+
+/** what Mixam offers for a magazine, behind the gate */
+export const printCatalogQuery = queryOptions({
+  queryKey: ["print", "catalog"],
+  queryFn: () => fetchGated<Catalog>("/api/print/catalog"),
+  staleTime: PRINT_FRESH_MS,
+});
+
+/** Mixam's prices for one curve, asked as ~/lib/services/mixam/quote's query */
+export const printQuotesQuery = (query: string) =>
+  queryOptions({
+    queryKey: ["print", "quotes", query],
+    queryFn: () => fetchGated<Quote[]>(`/api/print/quotes?${query}`),
+    staleTime: PRINT_FRESH_MS,
+    /* the last curve stays drawn while the next is asked */
+    placeholderData: keepPreviousData,
+  });

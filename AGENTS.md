@@ -24,7 +24,8 @@ tests use invented names, never a real byline paired with a real person.
 
 ```
 src/lib/
-  services/{discord,google,wordpress}/  how to talk to each outside system
+  services/{discord,google,wordpress,  how to talk to each outside system
+           mixam}/
   automations/                          what runs on a schedule
   credits/                              the archive: parsing credits, the
                                         Sheet's tabs, and slicing for the pages
@@ -38,7 +39,7 @@ src/components/archive/                 the archive pages' islands
 src/pages/api/                          the routes those answer
 ```
 
-Three outside systems, and everything about talking to one lives in its folder:
+Four outside systems, and everything about talking to one lives in its folder:
 credentials, quirks, and the shapes it returns. **Nothing in `services/` knows
 what a credit or a reminder is.** Domain modules depend on services, never the
 reverse, and `credits/` never builds a Discord message.
@@ -75,8 +76,8 @@ the drawer read the same answer.
 without waking the Worker ([ADR 0012](docs/adr/0012-static-pages-gated-data.md)):
 on the Workers free plan a request gets 10 ms of CPU. An admin page is an empty
 shell, and its island asks a gated API — `/api/archive.json`, `/api/sheet`,
-`/api/reminder.json`, `/api/access.json`, `/api/automations/run`, `/api/stats`
-— each of which calls `adminAccess(request)` first and refuses with `refusal()` from
+`/api/reminder.json`, `/api/access.json`, `/api/automations/run`, `/api/stats`,
+`/api/print/` — each of which calls `adminAccess(request)` first and refuses with `refusal()` from
 `~/lib/admin-api`. The island draws that refusal with `DenialMessage` from
 `~/components/gated`: which of four things is wrong, rather than claiming the
 page does not exist (ADR 0007), and `~/lib/denial` is the one table those four
@@ -95,7 +96,9 @@ building the archive, no linkedom (a dev dependency, for tests only).
 `src/worker.ts` ahead of Astro, whose pipeline alone would cost several times
 as much (ADR 0012). `/api/stats` is answered there too, behind the gate, with a
 WordPress administrator's application password: it GETs only the Jetpack stats
-`passStats()` allow-lists. Keep both out of `src/pages`, and never read or
+`passStats()` allow-lists. `/api/print/` is answered there as well, behind the
+gate: it asks Mixam's public quote endpoints for Print Pricing and keeps the
+answers in the Worker's cache (`~/lib/print-api`). Keep all three out of `src/pages`, and never read or
 parse the body there. Anything
 else under `src/pages` must be `export const prerender = true`. A test file
 under `src/pages` must start with `_`, or Astro routes it and bundles vitest.

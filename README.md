@@ -197,6 +197,23 @@ Setting it up: a Google Cloud service account, with the Sheets API enabled on
 its project, shared on the Sheet as **Editor**. Its JSON key goes in
 `GOOGLE_SERVICE_ACCOUNT_KEY` whole, and the Sheet's id in `GOOGLE_SHEET_ID`.
 
+## Print Pricing
+
+`/print` shows what Mixam would charge to print a magazine, and how that price
+moves with the number of copies and of pages: digital printing is cheaper for
+short runs, offset for long ones, and the curves show where it switches. The
+options, and which combinations Mixam allows, come from Mixam's own magazine
+description, so a paper or size Mixam adds appears without a change here; only
+the shipping postcode and the quantities on the curve are set in code
+(`src/lib/services/mixam/quote.ts`, `src/components/print/print-state.ts`).
+
+Mixam has no public API for this. `/api/print/` asks the same two endpoints its
+quote page uses, needs no key, and keeps each answer in the Worker's cache for
+six hours. A curve is one request to Mixam per point, at most 24 a request, so
+a look at the page stays well inside the free plan's 50 subrequests. If Mixam
+changes those endpoints' shape, the page says so rather than showing wrong
+prices.
+
 ## The social reminder
 
 A Cloudflare Cron Trigger runs `scheduled()` in `src/worker.ts` every hour.

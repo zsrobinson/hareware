@@ -8,15 +8,15 @@
   as a link, and Back leaves the page rather than undoing a choice.
 */
 
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
 import { queryClient } from "~/lib/query-client";
 import type { Catalog } from "~/lib/services/mixam/catalog";
-import type { Quote } from "~/lib/services/mixam/quote";
+import { quotesQuery, type Quote, type Spec } from "~/lib/services/mixam/quote";
 import { useHydrated } from "~/lib/use-hydrated";
 import { LoaderCircle } from "../loader-circle";
 import { PageActions } from "../page-actions";
-import { printCatalogQuery, printQuotesQuery } from "../queries";
+import { printCatalogQuery, printPointQuery } from "../queries";
 import { ReadFailed, Reading } from "../read-state";
 import { Chips } from "./chips";
 import {
@@ -33,6 +33,7 @@ import {
   copiesCurve,
   pagesCurve,
   type Choice,
+  type Scale,
 } from "./print-state";
 
 export function PrintPage() {
@@ -68,6 +69,7 @@ function PrintPricing({ catalog }: { catalog: Catalog }) {
     choiceOf(window.location.search, catalog),
   );
   const [per, setPer] = useState<Per>("copy");
+  const [scale, setScale] = useState<Scale>("linear");
   const settled = useSettled(choice, 350);
 
   useEffect(() => {
@@ -75,36 +77,25 @@ function PrintPricing({ catalog }: { catalog: Catalog }) {
     window.history.replaceState(window.history.state, "", url);
   }, [settled]);
 
-  const byCopies = useQuery(
-    printQuotesQuery(
-      settled.spec,
-      copiesCurve(settled, catalog),
-      [settled.pages],
-      catalog,
-    ),
+  /* the price above the curves, asked first so it comes first */
+  const point = { copies: settled.copies, pages: settled.pages };
+  const priced = useQuery(
+    printPointQuery(settled.spec, point, catalog),
     queryClient,
   );
-  const byPages = useQuery(
-    printQuotesQuery(
-      settled.spec,
-      [settled.copies],
-      pagesCurve(settled, catalog),
-      catalog,
-    ),
-    queryClient,
+  const byCopies = useCurve(
+    settled.spec,
+    copiesCurve(settled, catalog, scale),
+    [settled.pages],
+    catalog,
   );
-  /* the chosen point is on both curves; whichever has it says its price */
-  const now = useMemo(
-    () =>
-      [...(byCopies.data ?? []), ...(byPages.data ?? [])].find(
-        (q) => q.copies === settled.copies && q.pages === settled.pages,
-      ) ?? null,
-    [byCopies.data, byPages.data, settled],
+  const byPages = useCurve(
+    settled.spec,
+    [settled.copies],
+    pagesCurve(settled, catalog),
+    catalog,
   );
-  const pending =
-    choice !== settled ||
-    byCopies.isPlaceholderData ||
-    byPages.isPlaceholderData;
+  const pending = choice !== settled || byCopies.pending || byPages.pending;
 
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]">
@@ -125,13 +116,27 @@ function PrintPricing({ catalog }: { catalog: Catalog }) {
       <div className="min-w-0 space-y-10">
         <PriceNow
           choice={settled}
-          quote={now}
-          pending={pending || byCopies.isLoading}
+          quote={priced.data ?? null}
+          pending={choice !== settled || priced.isFetching}
+          failed={priced.isError}
+          onRetry={() => void priced.refetch()}
         />
         <Curve
           title="By quantity"
-          query={byCopies}
+          read={byCopies}
           along="copies"
+          log={scale === "log"}
+          aside={
+            <Chips
+              label="Space quantities"
+              value={scale}
+              options={[
+                { id: "linear", label: "Linear" },
+                { id: "log", label: "Log" },
+              ]}
+              onChange={setScale}
+            />
+          }
           per={per}
           chosen={settled.copies}
           pending={pending}
@@ -139,7 +144,7 @@ function PrintPricing({ catalog }: { catalog: Catalog }) {
         />
         <Curve
           title={`By pages, at ${settled.copies.toLocaleString("en-US")} copies`}
-          query={byPages}
+          read={byPages}
           along="pages"
           per={per}
           chosen={settled.pages}
@@ -155,36 +160,96 @@ function PrintPricing({ catalog }: { catalog: Catalog }) {
   );
 }
 
+type CurveRead = {
+  /** what to draw: this curve's answers so far, or the last curve's until
+      this one has finished */
+  quotes: Quote[];
+  /** Mixam is still being asked */
+  pending: boolean;
+  /** asked, and not one point answered */
+  failed: boolean;
+  /** ask Mixam again for the points it didn't answer */
+  retry: () => void;
+};
+
+/* Mixam's prices along a curve, every pairing of `copies` and `pages`, each
+   point its own query: the curve fills in as they answer, and a point Mixam
+   didn't answer is a gap rather than the end of the curve */
+function useCurve(
+  spec: Spec,
+  copies: number[],
+  pages: number[],
+  catalog: Catalog,
+): CurveRead {
+  const points = copies.flatMap((c) =>
+    pages.map((p) => ({ copies: c, pages: p })),
+  );
+  const results = useQueries(
+    { queries: points.map((p) => printPointQuery(spec, p, catalog)) },
+    queryClient,
+  );
+  const quotes: Quote[] = [];
+  let waiting = 0;
+  let answered = 0;
+  results.forEach((result, i) => {
+    if (result.data) {
+      quotes.push(result.data);
+      answered++;
+    } else if (result.isError)
+      quotes.push({ ...points[i]!, problem: "Mixam didn't answer" });
+    else waiting++;
+  });
+
+  /* the last finished curve, drawn faded while the next is asked */
+  const [last, setLast] = useState({ of: "", quotes: [] as Quote[] });
+  const of = `${quotesQuery(spec, copies, pages)}#${answered}`;
+  if (waiting === 0 && answered > 0 && last.of !== of) setLast({ of, quotes });
+
+  return {
+    quotes: waiting > 0 && last.quotes.length > 0 ? last.quotes : quotes,
+    pending: waiting > 0,
+    failed: waiting === 0 && answered === 0,
+    retry: () => {
+      for (const result of results) if (result.isError) void result.refetch();
+    },
+  };
+}
+
 function Curve({
-  query,
+  read,
   pending,
   ...chart
 }: {
   title: string;
-  query: ReturnType<typeof useQuery<Quote[]>>;
+  read: CurveRead;
   along: "copies" | "pages";
+  log?: boolean;
+  aside?: ReactNode;
   per: Per;
   chosen: number;
   pending: boolean;
   onPick: (x: number) => void;
 }) {
-  if (!query.data)
-    return query.isError ? (
+  const plotted = read.quotes.some((q) => "offers" in q);
+  if (read.failed || (!plotted && read.pending))
+    return (
       <section className="space-y-3">
-        <h2 className="text-base font-semibold">{chart.title}</h2>
-        <ReadFailed
-          message={query.error!.message}
-          onRetry={() => void query.refetch()}
-          retrying={query.isFetching}
-        />
-      </section>
-    ) : (
-      <section className="space-y-3">
-        <h2 className="text-base font-semibold">{chart.title}</h2>
-        <Reading>Asking Mixam…</Reading>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="text-base font-semibold">{chart.title}</h2>
+          {chart.aside}
+        </div>
+        {read.failed ? (
+          <ReadFailed
+            message="Mixam didn't answer just now"
+            onRetry={read.retry}
+            retrying={false}
+          />
+        ) : (
+          <Reading>Asking Mixam…</Reading>
+        )}
       </section>
     );
-  return <PriceChart {...chart} quotes={query.data} updating={pending} />;
+  return <PriceChart {...chart} quotes={read.quotes} updating={pending} />;
 }
 
 /* Mixam's own "Choose price and shipping date", for the chosen point */
@@ -192,10 +257,14 @@ function PriceNow({
   choice,
   quote,
   pending,
+  failed,
+  onRetry,
 }: {
   choice: Choice;
   quote: Quote | null;
   pending: boolean;
+  failed: boolean;
+  onRetry: () => void;
 }) {
   const what = `${choice.copies.toLocaleString("en-US")} ${choice.copies === 1 ? "copy" : "copies"} of ${choice.pages} pages${choice.spec.cover ? " and a cover" : ""}`;
   return (
@@ -207,9 +276,15 @@ function PriceNow({
           {pending && <LoaderCircle className="size-3.5 animate-spin" />}
         </span>
       </div>
-      {!quote ? (
+      {!quote && failed && !pending ? (
+        <ReadFailed
+          message="Mixam didn't answer just now"
+          onRetry={onRetry}
+          retrying={pending}
+        />
+      ) : !quote ? (
         <p className="text-muted-foreground rounded-lg border px-4 py-6 text-center text-sm">
-          {pending ? "Asking Mixam…" : "Mixam didn't price this."}
+          Asking Mixam…
         </p>
       ) : "problem" in quote ? (
         <p className="text-muted-foreground rounded-lg border px-4 py-6 text-center text-sm">

@@ -18,7 +18,7 @@ const start = startOf(catalog);
 const priced = (choice: Choice) =>
   problemWith(choice.spec, choice, catalog) === null;
 
-test("starts on the Hare's usual magazine, with no cover", () => {
+test("starts on the Hare's magazine, with Mixam's satin, gloss-laminated cover", () => {
   expect(start).toEqual({
     spec: {
       size: "IN_8_5_X_11",
@@ -27,10 +27,16 @@ test("starts on the Hare's usual magazine, with no cover", () => {
       paper: 1,
       weight: 8,
       binding: "STAPLED",
-      cover: null,
+      cover: {
+        paper: 1,
+        weight: 1,
+        colours: "PROCESS",
+        inside: true,
+        finish: "GLOSS",
+      },
     },
-    copies: 1348,
-    pages: 28,
+    copies: 1500,
+    pages: 20,
   });
 });
 
@@ -108,7 +114,7 @@ test("each curve fits in one ask and holds the chosen point", () => {
 test("a linear quantity curve spends its points on the runs a magazine is ordered in", () => {
   const curve = copiesCurve(start, catalog, "linear");
   expect(curve.length).toBeLessThanOrEqual(MOST_POINTS);
-  expect(curve).toContain(1348);
+  expect(curve).toContain(1500);
   expect(curve.at(-1)).toBe(5000);
   /* one to three thousand copies get a third of the points or more */
   const between = curve.filter((n) => n >= 1000 && n <= 3000);

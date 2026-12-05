@@ -16,35 +16,30 @@ import {
 export type Choice = { spec: Spec; copies: number; pages: number };
 
 /*
-  The Hare's usual magazine, from its issues archive
-  (theumdhare.com/issues): Letter, 28 pages for the last two issues, and
-  1,348 copies, the latest print run and the middle of the last three
-  (1,090, 2,400 and 1,348). The rest is Mixam's own start.
+  The magazine the page starts on, as the Hare chose it: 1,500 Letter
+  copies of 20 pages, stapled, with a cover. The papers are Mixam's own
+  start: 80lb Text satin inside, and an 80lb Cover satin cover, printed
+  inside and out and gloss laminated.
 */
-export const HARE = { size: "IN_8_5_X_11", pages: 28, copies: 1348 };
+export const HARE = { size: "IN_8_5_X_11", pages: 20, copies: 1500 };
 
-/** The Hare's usual magazine, in whatever of it Mixam prints, with no cover */
+/** The Hare's magazine, with its cover, in whatever of it Mixam prints */
 export function startOf(catalog: Catalog): Choice {
   const { start } = catalog;
   const size = catalog.sizes.some((s) => s.id === HARE.size)
     ? HARE.size
     : start.size;
-  return fit(
-    {
-      spec: {
-        size,
-        orientation: "PORTRAIT",
-        colours: "PROCESS",
-        paper: start.paper,
-        weight: start.weight,
-        binding: catalog.bindings[0]!.id,
-        cover: null,
-      },
-      copies: HARE.copies,
-      pages: HARE.pages,
-    },
-    catalog,
-  );
+  const spec: Spec = {
+    size,
+    orientation: "PORTRAIT",
+    colours: "PROCESS",
+    paper: start.paper,
+    weight: start.weight,
+    binding: catalog.bindings[0]!.id,
+    cover: null,
+  };
+  spec.cover = startCover(catalog, spec);
+  return fit({ spec, copies: HARE.copies, pages: HARE.pages }, catalog);
 }
 
 /** the cover Mixam adds when its box is ticked */

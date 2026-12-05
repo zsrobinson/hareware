@@ -1,8 +1,8 @@
 /*
   Print Pricing: what Mixam would charge for a magazine, and how that moves
   with the number of copies and of pages. The page is a static shell (ADR
-  0012); this asks the gated /api/print/ for Mixam's options and prices
-  (~/lib/print-api), and draws the refusal itself when the answer is no.
+  0012); this asks Mixam itself for its options and prices
+  (~/lib/services/mixam/read), as Mixam's own quote page does.
 
   What is chosen lives in the address, so a magazine can be sent to someone
   as a link, and Back leaves the page rather than undoing a choice.
@@ -11,11 +11,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { queryClient } from "~/lib/query-client";
-import { Refused } from "~/lib/gated";
 import type { Catalog } from "~/lib/services/mixam/catalog";
-import { quotesQuery, type Quote } from "~/lib/services/mixam/quote";
+import type { Quote } from "~/lib/services/mixam/quote";
 import { useHydrated } from "~/lib/use-hydrated";
-import { DenialMessage } from "../gated";
 import { LoaderCircle } from "../loader-circle";
 import { PageActions } from "../page-actions";
 import { printCatalogQuery, printQuotesQuery } from "../queries";
@@ -41,8 +39,6 @@ export function PrintPage() {
   const hydrated = useHydrated();
   const query = useQuery(printCatalogQuery, queryClient);
 
-  if (query.error instanceof Refused)
-    return <DenialMessage refusal={query.error.body} />;
   if (!hydrated || !query.data)
     return hydrated && query.isError ? (
       <ReadFailed
@@ -81,13 +77,19 @@ function PrintPricing({ catalog }: { catalog: Catalog }) {
 
   const byCopies = useQuery(
     printQuotesQuery(
-      quotesQuery(settled.spec, copiesCurve(settled, catalog), [settled.pages]),
+      settled.spec,
+      copiesCurve(settled, catalog),
+      [settled.pages],
+      catalog,
     ),
     queryClient,
   );
   const byPages = useQuery(
     printQuotesQuery(
-      quotesQuery(settled.spec, [settled.copies], pagesCurve(settled, catalog)),
+      settled.spec,
+      [settled.copies],
+      pagesCurve(settled, catalog),
+      catalog,
     ),
     queryClient,
   );
@@ -99,12 +101,6 @@ function PrintPricing({ catalog }: { catalog: Catalog }) {
       ) ?? null,
     [byCopies.data, byPages.data, settled],
   );
-  const refused = [byCopies.error, byPages.error].find(
-    (e) => e instanceof Refused,
-  );
-  if (refused instanceof Refused)
-    return <DenialMessage refusal={refused.body} />;
-
   const pending =
     choice !== settled ||
     byCopies.isPlaceholderData ||
@@ -152,7 +148,7 @@ function PrintPricing({ catalog }: { catalog: Catalog }) {
         />
         <p className="text-muted-foreground text-xs">
           Mixam's own prices for its cheapest way to print each, shipped to
-          College Park, read from mixam.com at most six hours ago.
+          College Park, read from mixam.com within the last hour.
         </p>
       </div>
     </div>

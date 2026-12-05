@@ -1,12 +1,12 @@
 /*
-  A magazine as Print Pricing describes it (Spec), the address that asks
-  HareWare for its prices, and what Mixam is asked and answers for each.
+  A magazine as Print Pricing describes it (Spec), the address that names
+  one, and what Mixam is asked and answers for each.
 
   Mixam prices one quantity and one page count per request
   (POST https://mixam.com/api/offer, what its own quote page sends), so a
-  curve is a request per point. HareWare asks them from the Worker
-  (~/lib/print-api), behind the gate, so it relays nothing but a magazine
-  this catalog can describe.
+  curve is a request per point. The browser asks them (./read), as Mixam's
+  own page does: Mixam answers any origin, and turns away requests from
+  Cloudflare's servers.
 
   The body was checked against Mixam's page on 2026-12-05: Digest, 100
   copies, 8 pages of 80lb satin, stapled, is $97.50 with no cover and

@@ -7,7 +7,6 @@
 
 import type { Catalog, Paper } from "~/lib/services/mixam/catalog";
 import {
-  MOST_POINTS,
   pageRange,
   quotesQuery,
   readQuotesQuery,
@@ -16,13 +15,24 @@ import {
 
 export type Choice = { spec: Spec; copies: number; pages: number };
 
-/** what Mixam's own page starts on, with no cover, as it does */
+/*
+  The Hare's usual magazine, from its issues archive
+  (theumdhare.com/issues): Letter, 28 pages for the last two issues, and
+  1,348 copies, the latest print run and the middle of the last three
+  (1,090, 2,400 and 1,348). The rest is Mixam's own start.
+*/
+export const HARE = { size: "IN_8_5_X_11", pages: 28, copies: 1348 };
+
+/** The Hare's usual magazine, in whatever of it Mixam prints, with no cover */
 export function startOf(catalog: Catalog): Choice {
   const { start } = catalog;
+  const size = catalog.sizes.some((s) => s.id === HARE.size)
+    ? HARE.size
+    : start.size;
   return fit(
     {
       spec: {
-        size: start.size,
+        size,
         orientation: "PORTRAIT",
         colours: "PROCESS",
         paper: start.paper,
@@ -30,8 +40,8 @@ export function startOf(catalog: Catalog): Choice {
         binding: catalog.bindings[0]!.id,
         cover: null,
       },
-      copies: start.copies,
-      pages: start.pages,
+      copies: HARE.copies,
+      pages: HARE.pages,
     },
     catalog,
   );
@@ -139,30 +149,56 @@ export function choiceOf(search: string, catalog: Catalog): Choice {
 export const addressOf = (choice: Choice) =>
   quotesQuery(choice.spec, [choice.copies], [choice.pages]);
 
-/* how many copies the quantity curve prices: close together where Mixam's
-   price per copy falls fastest, further apart where it has settled */
+/** how the quantity curve spaces copies */
+export type Scale = "linear" | "log";
+
+/* on a log scale, the copies the curve prices: close together where
+   Mixam's price per copy falls fastest, further apart where it has settled */
 const QUANTITIES = [
   10, 25, 50, 75, 100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000,
   5000, 7500, 10000,
 ];
 
+/* on a linear scale, twenty evenly spaced steps up to at least 5,000 copies,
+   or a quarter past the chosen, so the runs a magazine is ordered in (one to
+   three thousand) take up most of the curve */
+const STEPS = 20;
+const STRIDES = [250, 500, 1000, 2500, 5000, 10000, 25000, 50000];
+function evenly(copies: number, max: number): number[] {
+  const reach = Math.max(5000, copies * 1.25);
+  const stride =
+    STRIDES.find((s) => s * STEPS >= reach) ?? STRIDES[STRIDES.length - 1]!;
+  return Array.from({ length: STEPS }, (_, i) => (i + 1) * stride).filter(
+    (n) => n <= max,
+  );
+}
+
 /** the quantities to price at `choice`'s page count, its own among them */
-export function copiesCurve(choice: Choice, catalog: Catalog): number[] {
+export function copiesCurve(
+  choice: Choice,
+  catalog: Catalog,
+  scale: Scale = "log",
+): number[] {
   const { min, max } = catalog.copies;
-  return [...new Set([...QUANTITIES, choice.copies])]
+  const steps = scale === "log" ? QUANTITIES : evenly(choice.copies, max);
+  return [...new Set([...steps, choice.copies])]
     .filter((n) => n >= min && n <= max)
     .sort((a, b) => a - b);
 }
 
+/* how many page counts the pages curve prices: each is a request to Mixam,
+   and sixteen draw the line as well as two dozen */
+const PAGE_POINTS = 16;
+
 /**
  * the page counts to price at `choice`'s quantity: every one the binding
- * takes, or evenly spaced ones and the chosen, as many as one ask may hold
+ * takes, or PAGE_POINTS evenly spaced ones with the chosen and the last
  */
 export function pagesCurve(choice: Choice, catalog: Catalog): number[] {
   const range = pageRange(choice.spec, catalog)!;
   const all = Math.floor((range.max - range.min) / range.step) + 1;
   /* room for the chosen and the last, which spacing may miss */
-  const stride = Math.ceil(all / (MOST_POINTS - 2));
+  const stride = Math.ceil(all / (PAGE_POINTS - 2));
   const pages = new Set([choice.pages, range.max]);
   for (let p = range.min; p <= range.max; p += stride * range.step)
     pages.add(p);

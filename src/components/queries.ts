@@ -6,16 +6,10 @@
   InDesign Export for the same article.
 */
 
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 import type { Catalog } from "~/lib/services/mixam/catalog";
-import {
-  quotesQuery,
-  type Point,
-  type Quote,
-  type Spec,
-} from "~/lib/services/mixam/quote";
+import { quotesQuery, type Point, type Spec } from "~/lib/services/mixam/quote";
 import { readCatalog, readQuote } from "~/lib/services/mixam/read";
-import { queryClient } from "~/lib/query-client";
 import type { ReminderView } from "~/lib/reminder-view";
 import { toArticleLink } from "~/lib/services/wordpress/article-url";
 import { NEWSLETTER_COUNT } from "~/lib/services/wordpress/urls";
@@ -71,51 +65,20 @@ export const printCatalogQuery = queryOptions({
   staleTime: PRINT_FRESH_MS,
 });
 
-/* one point's price, kept on its own so both curves, and the next curve
-   through it, ask Mixam for it once */
-const printPointQuery = (spec: Spec, point: Point, catalog: Catalog) =>
+/**
+ * Mixam's price for one point, kept on its own, so both curves, the price
+ * above them and the next curve through it ask Mixam for it once. A point no
+ * one shows any more is dropped from Mixam's queue (./read)
+ */
+export const printPointQuery = (spec: Spec, point: Point, catalog: Catalog) =>
   queryOptions({
     queryKey: [
       "print",
       "point",
       quotesQuery(spec, [point.copies], [point.pages]),
     ],
-    queryFn: () => readQuote(spec, point, catalog),
+    queryFn: ({ signal }) => readQuote(spec, point, catalog, signal),
     staleTime: PRINT_FRESH_MS,
-    retry: 1,
-  });
-
-/**
- * Mixam's prices for a curve: every pairing of `copies` and `pages`. A
- * point Mixam didn't answer says so, and is asked again next time; the curve
- * fails only if none answered
- */
-export const printQuotesQuery = (
-  spec: Spec,
-  copies: number[],
-  pages: number[],
-  catalog: Catalog,
-) =>
-  queryOptions({
-    queryKey: ["print", "quotes", quotesQuery(spec, copies, pages)],
-    queryFn: async (): Promise<Quote[]> => {
-      const points = copies.flatMap((c) =>
-        pages.map((p) => ({ copies: c, pages: p })),
-      );
-      const read = await Promise.allSettled(
-        points.map((point) =>
-          queryClient.fetchQuery(printPointQuery(spec, point, catalog)),
-        ),
-      );
-      if (read.every((r) => r.status === "rejected"))
-        throw new Error("Mixam didn't answer just now");
-      return read.map((r, i) =>
-        r.status === "fulfilled"
-          ? r.value
-          : { ...points[i]!, problem: "Mixam didn't answer" },
-      );
-    },
-    staleTime: PRINT_FRESH_MS,
-    /* the last curve stays drawn while the next is asked */
-    placeholderData: keepPreviousData,
+    /* readQuote asks again itself, waiting Mixam out between */
+    retry: false,
   });

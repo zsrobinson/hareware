@@ -204,15 +204,23 @@ moves with the number of copies and of pages: digital printing is cheaper for
 short runs, offset for long ones, and the curves show where it switches. The
 options, and which combinations Mixam allows, come from Mixam's own magazine
 description, so a paper or size Mixam adds appears without a change here; only
-the shipping postcode and the quantities on the curve are set in code
-(`src/lib/services/mixam/quote.ts`, `src/components/print/print-state.ts`).
+the shipping postcode, the quantities on the curve and the magazine the page
+starts on are set in code (`src/lib/services/mixam/quote.ts`,
+`src/components/print/print-state.ts`). That starting magazine is the Hare's
+usual one, from the issues archive on theumdhare.com: Letter, 28 pages, 1,348
+copies. The quantity curve is linear by default, spaced to show runs of one to
+three thousand well, with a switch to a log scale for the whole range.
 
 Mixam has no public API for this. The page asks, from the browser, the same two
 endpoints Mixam's own quote page uses: they need no key and answer any origin,
 and Mixam turns away requests from Cloudflare's servers, so the Worker is never
-involved. A curve is one request to Mixam per point, at most 24, asked a few at
-a time and kept for an hour. If Mixam changes those endpoints' shape, the page
-says so rather than showing wrong prices.
+involved. A curve is one request to Mixam per point, about twenty, and Mixam
+stops answering a browser that asks too fast, so `src/lib/services/mixam/read.ts`
+asks three at a time with a pause between, drops points no one is looking at
+any more, waits and asks again when Mixam doesn't answer, and keeps each answer
+in the browser for an hour. A curve fills in as its points answer, and a point
+Mixam didn't answer is a gap rather than a failed page. If Mixam changes those
+endpoints' shape, the page says so rather than showing wrong prices.
 
 ## The social reminder
 

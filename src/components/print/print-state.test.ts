@@ -18,10 +18,10 @@ const start = startOf(catalog);
 const priced = (choice: Choice) =>
   problemWith(choice.spec, choice, catalog) === null;
 
-test("starts where Mixam's page does, with no cover", () => {
+test("starts on the Hare's usual magazine, with no cover", () => {
   expect(start).toEqual({
     spec: {
-      size: "IN_5_5_X_8_5",
+      size: "IN_8_5_X_11",
       orientation: "PORTRAIT",
       colours: "PROCESS",
       paper: 1,
@@ -29,8 +29,8 @@ test("starts where Mixam's page does, with no cover", () => {
       binding: "STAPLED",
       cover: null,
     },
-    copies: 100,
-    pages: 8,
+    copies: 1348,
+    pages: 28,
   });
 });
 
@@ -41,7 +41,7 @@ test("moves what a change rules out to the nearest Mixam prints", () => {
 
   /* perfect binding needs a cover, and more pages than a staple's least */
   const perfect = fit(
-    { ...start, spec: { ...start.spec, binding: "PUR" } },
+    { ...start, pages: 8, spec: { ...start.spec, binding: "PUR" } },
     catalog,
   );
   expect(perfect.spec.cover?.finish).toBe("GLOSS");
@@ -90,7 +90,7 @@ test("each curve fits in one ask and holds the chosen point", () => {
     },
     catalog,
   );
-  const copies = copiesCurve(choice, catalog);
+  const copies = copiesCurve(choice, catalog, "log");
   const pages = pagesCurve(choice, catalog);
   for (const curve of [copies, pages]) {
     expect(curve.length).toBeLessThanOrEqual(MOST_POINTS);
@@ -103,4 +103,18 @@ test("each curve fits in one ask and holds the chosen point", () => {
   for (const p of pages) expect(priced({ ...choice, pages: p })).toBe(true);
   /* staples' 25 page counts are spaced out too */
   expect(pagesCurve(start, catalog).length).toBeLessThanOrEqual(MOST_POINTS);
+});
+
+test("a linear quantity curve spends its points on the runs a magazine is ordered in", () => {
+  const curve = copiesCurve(start, catalog, "linear");
+  expect(curve.length).toBeLessThanOrEqual(MOST_POINTS);
+  expect(curve).toContain(1348);
+  expect(curve.at(-1)).toBe(5000);
+  /* one to three thousand copies get a third of the points or more */
+  const between = curve.filter((n) => n >= 1000 && n <= 3000);
+  expect(between.length).toBeGreaterThanOrEqual(curve.length / 3);
+  /* a bigger run stretches the curve past it */
+  const big = copiesCurve({ ...start, copies: 9000 }, catalog, "linear");
+  expect(big.at(-1)).toBeGreaterThan(9000);
+  expect(big.length).toBeLessThanOrEqual(MOST_POINTS);
 });

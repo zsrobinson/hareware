@@ -28,6 +28,7 @@ test("reads Mixam's options as Print Pricing offers them", () => {
   );
   expect(catalog.coverPapers.map((p) => p.weights[0]!.laminates)).toEqual([
     true,
+    true,
     false,
   ]);
   expect(catalog.start).toEqual({

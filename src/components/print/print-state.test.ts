@@ -18,7 +18,7 @@ const start = startOf(catalog);
 const priced = (choice: Choice) =>
   problemWith(choice.spec, choice, catalog) === null;
 
-test("starts on the Hare's usual magazine, with no cover", () => {
+test("starts on the Hare's magazine, with a gloss cover and no lamination", () => {
   expect(start).toEqual({
     spec: {
       size: "IN_8_5_X_11",
@@ -27,10 +27,16 @@ test("starts on the Hare's usual magazine, with no cover", () => {
       paper: 1,
       weight: 8,
       binding: "STAPLED",
-      cover: null,
+      cover: {
+        paper: 2,
+        weight: 1,
+        colours: "PROCESS",
+        inside: true,
+        finish: "NONE",
+      },
     },
-    copies: 1348,
-    pages: 28,
+    copies: 1500,
+    pages: 20,
   });
 });
 
@@ -39,9 +45,14 @@ test("moves what a change rules out to the nearest Mixam prints", () => {
   expect(fit({ ...start, pages: 300 }, catalog).pages).toBe(100);
   expect(fit({ ...start, pages: 10 }, catalog).pages).toBe(12);
 
-  /* perfect binding needs a cover, and more pages than a staple's least */
+  /* perfect binding needs a cover (Mixam's, laminated, when there was
+     none), and more pages than a staple's least */
   const perfect = fit(
-    { ...start, pages: 8, spec: { ...start.spec, binding: "PUR" } },
+    {
+      ...start,
+      pages: 8,
+      spec: { ...start.spec, binding: "PUR", cover: null },
+    },
     catalog,
   );
   expect(perfect.spec.cover?.finish).toBe("GLOSS");
@@ -108,7 +119,7 @@ test("each curve fits in one ask and holds the chosen point", () => {
 test("a linear quantity curve spends its points on the runs a magazine is ordered in", () => {
   const curve = copiesCurve(start, catalog, "linear");
   expect(curve.length).toBeLessThanOrEqual(MOST_POINTS);
-  expect(curve).toContain(1348);
+  expect(curve).toContain(1500);
   expect(curve.at(-1)).toBe(5000);
   /* one to three thousand copies get a third of the points or more */
   const between = curve.filter((n) => n >= 1000 && n <= 3000);

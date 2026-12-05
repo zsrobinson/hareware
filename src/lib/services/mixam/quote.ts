@@ -1,12 +1,12 @@
 /*
-  A magazine as Print Pricing describes it (Spec), the address that asks
-  HareWare for its prices, and what Mixam is asked and answers for each.
+  A magazine as Print Pricing describes it (Spec), the address that names
+  one, and what Mixam is asked and answers for each.
 
   Mixam prices one quantity and one page count per request
   (POST https://mixam.com/api/offer, what its own quote page sends), so a
-  curve is a request per point. HareWare asks them from the Worker
-  (~/lib/print-api), behind the gate, so it relays nothing but a magazine
-  this catalog can describe.
+  curve is a request per point. The browser asks them (./read), as Mixam's
+  own page does: Mixam answers any origin, and turns away requests from
+  Cloudflare's servers.
 
   The body was checked against Mixam's page on 2026-12-05: Digest, 100
   copies, 8 pages of 80lb satin, stapled, is $97.50 with no cover and
@@ -313,15 +313,15 @@ export type Quote = Point & ({ offers: Offer[] } | { problem: string });
 type RawOffer = { price?: unknown; date?: unknown; printType?: unknown };
 
 /**
- * Mixam's answer as its offers, cheapest first. Throws on any other shape,
- * so a change on Mixam's side is a failure rather than a price of zero
+ * Mixam's answer as its offers, cheapest first: none when it has no way to
+ * print the magazine. Throws on any other shape, so a change on Mixam's side
+ * is a failure rather than a price of zero
  */
 export function offersOf(body: unknown): Offer[] {
   const table = (body as { offerTable?: unknown })?.offerTable;
   const currency = (body as { currency?: { currencyCode?: unknown } })?.currency
     ?.currencyCode;
-  if (!Array.isArray(table) || table.length === 0)
-    throw new Error("Mixam answered without a price");
+  if (!Array.isArray(table)) throw new Error("Mixam answered without a price");
   if (currency !== "USD")
     throw new Error(`Mixam answered in ${String(currency)}`);
   return table

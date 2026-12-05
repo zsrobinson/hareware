@@ -76,8 +76,8 @@ the drawer read the same answer.
 without waking the Worker ([ADR 0012](docs/adr/0012-static-pages-gated-data.md)):
 on the Workers free plan a request gets 10 ms of CPU. An admin page is an empty
 shell, and its island asks a gated API — `/api/archive.json`, `/api/sheet`,
-`/api/reminder.json`, `/api/access.json`, `/api/automations/run`, `/api/stats`,
-`/api/print/` — each of which calls `adminAccess(request)` first and refuses with `refusal()` from
+`/api/reminder.json`, `/api/access.json`, `/api/automations/run`, `/api/stats`
+— each of which calls `adminAccess(request)` first and refuses with `refusal()` from
 `~/lib/admin-api`. The island draws that refusal with `DenialMessage` from
 `~/components/gated`: which of four things is wrong, rather than claiming the
 page does not exist (ADR 0007), and `~/lib/denial` is the one table those four
@@ -88,7 +88,8 @@ Sheet or the log is gated, except Discord's signed interactions endpoint, which
 hands nothing back.
 
 **Nothing heavy runs in the Worker.** WordPress is read and parsed in the
-browser (its REST API answers any origin), and the archive is built there too;
+browser (its REST API answers any origin), Mixam's prices are asked there
+too (`~/lib/services/mixam/read`; Mixam turns away Cloudflare's servers), and the archive is built there too;
 the Worker hands out only what needs a secret. A new route under `/api` or
 `/auth` must stay well under 10 ms of CPU: no parsing article bodies, no
 building the archive, no linkedom (a dev dependency, for tests only).
@@ -96,9 +97,7 @@ building the archive, no linkedom (a dev dependency, for tests only).
 `src/worker.ts` ahead of Astro, whose pipeline alone would cost several times
 as much (ADR 0012). `/api/stats` is answered there too, behind the gate, with a
 WordPress administrator's application password: it GETs only the Jetpack stats
-`passStats()` allow-lists. `/api/print/` is answered there as well, behind the
-gate: it asks Mixam's public quote endpoints for Print Pricing and keeps the
-answers in the Worker's cache (`~/lib/print-api`). Keep all three out of `src/pages`, and never read or
+`passStats()` allow-lists. Keep both out of `src/pages`, and never read or
 parse the body there. Anything
 else under `src/pages` must be `export const prerender = true`. A test file
 under `src/pages` must start with `_`, or Astro routes it and bundles vitest.

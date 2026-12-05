@@ -207,12 +207,12 @@ description, so a paper or size Mixam adds appears without a change here; only
 the shipping postcode and the quantities on the curve are set in code
 (`src/lib/services/mixam/quote.ts`, `src/components/print/print-state.ts`).
 
-Mixam has no public API for this. `/api/print/` asks the same two endpoints its
-quote page uses, needs no key, and keeps each answer in the Worker's cache for
-six hours. A curve is one request to Mixam per point, at most 24 a request, so
-a look at the page stays well inside the free plan's 50 subrequests. If Mixam
-changes those endpoints' shape, the page says so rather than showing wrong
-prices.
+Mixam has no public API for this. The page asks, from the browser, the same two
+endpoints Mixam's own quote page uses: they need no key and answer any origin,
+and Mixam turns away requests from Cloudflare's servers, so the Worker is never
+involved. A curve is one request to Mixam per point, at most 24, asked a few at
+a time and kept for an hour. If Mixam changes those endpoints' shape, the page
+says so rather than showing wrong prices.
 
 ## The social reminder
 

@@ -187,7 +187,9 @@ test("reads Mixam's offers cheapest first, with the day each ships", () => {
 
 test("a price it cannot read is a failure, never a price", () => {
   const usd = { currency: { currencyCode: "USD" } };
-  expect(() => offersOf({ ...usd, offerTable: [] })).toThrow();
+  /* what Mixam answers for 100 stapled pages: no offer, rather than a 400 */
+  expect(offersOf({ ...usd, offerTable: [] })).toEqual([]);
+  expect(() => offersOf({ ...usd })).toThrow();
   expect(() =>
     offersOf({
       ...usd,

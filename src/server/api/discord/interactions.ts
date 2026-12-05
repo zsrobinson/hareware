@@ -1,5 +1,4 @@
 import { env } from "cloudflare:workers";
-import type { APIRoute } from "astro";
 import { record } from "~/lib/log";
 import { DISCORD_PUBLIC_KEY } from "~/lib/services/discord/config";
 import {
@@ -9,10 +8,8 @@ import {
 } from "~/lib/services/discord/interactions";
 import { verifyInteraction } from "~/lib/services/discord/verify";
 
-export const prerender = false;
-
 /* Discord's interactions endpoint. Answers nothing it cannot verify. */
-export const POST: APIRoute = async ({ request }) => {
+export const POST = async (request: Request): Promise<Response> => {
   const body = await verifyInteraction(request, DISCORD_PUBLIC_KEY);
 
   // Discord checks for a 401 before it accepts the endpoint url

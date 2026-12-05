@@ -112,6 +112,12 @@ server answers from files, and a page with no file gets `404.html`. Under
 `astro dev` the same page renders fine. `nav.test.ts` checks every page sets
 `export const prerender = true`.
 
+**An Astro endpoint is the 404 page in production too.** The Worker answers
+`/api` and `/auth` from `~/server/router`'s table and never runs Astro
+(ADR 0016), but `astro dev` still hands Astro every address that is not one of
+those, so a `.ts` endpoint under `src/pages` answers locally and nowhere else.
+`nav.test.ts` checks `src/pages` holds only pages.
+
 **A Preview's settings are copied when it is first created.** Changing the
 Worker's Preview settings reaches only Previews created afterwards; an existing
 one keeps what it had, even through a rebuild, and reads exactly like the change

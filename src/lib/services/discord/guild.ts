@@ -94,54 +94,6 @@ export async function lookupMember(
   }
 }
 
-/** discord's cap on one page */
-const PAGE = 1000;
-
-/**
- * every member of the guild, by user id, paged to the end. Needs the Server
- * Members privileged intent; without it Discord answers 403
- */
-export async function listMembers(
-  token: string,
-): Promise<Map<string, Profile>> {
-  const profiles = new Map<string, Profile>();
-  let after = "0";
-
-  for (;;) {
-    const response = await sendPatiently(
-      () =>
-        fetch(
-          `https://discord.com/api/v10/guilds/${GUILD_ID}/members?limit=${PAGE}&after=${after}`,
-          { headers: { authorization: `Bot ${token}` } },
-        ),
-      "discord member list",
-    );
-
-    if (!response.ok) {
-      throw new Error(
-        `Discord answered ${response.status} while reading guild members; check the Server Members intent`,
-      );
-    }
-
-    const members: unknown = await response.json();
-    if (!Array.isArray(members)) {
-      throw new Error("Discord's guild member response was not a list");
-    }
-
-    for (const entry of members as Record<string, unknown>[]) {
-      const member = entry as Parameters<typeof readProfile>[1];
-      const userId = text(member.user?.id);
-      if (!userId) continue;
-
-      profiles.set(userId, readProfile(userId, member));
-      /* compared as numbers: snowflakes differ in length */
-      if (BigInt(userId) > BigInt(after)) after = userId;
-    }
-
-    if (members.length < PAGE) return profiles;
-  }
-}
-
 const text = (value: unknown) =>
   typeof value === "string" && value ? value : undefined;
 

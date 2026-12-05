@@ -1,4 +1,3 @@
-/* named with a leading underscore so Astro does not route it */
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Rows } from "~/lib/services/google/sheets";
 
@@ -41,12 +40,12 @@ vi.mock("~/lib/credits/load", async () => {
 const { POST } = await import("./sheet");
 
 const send = (body: unknown) =>
-  (POST as (c: unknown) => Promise<Response>)({
-    request: new Request("https://hareware.test/api/sheet", {
+  POST(
+    new Request("https://hareware.test/api/sheet", {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  });
+  );
 
 const view = { v: 1, label: "All", title: "Everything" };
 

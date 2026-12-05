@@ -1,5 +1,4 @@
 import { env } from "cloudflare:workers";
-import type { APIRoute } from "astro";
 import { adminAccess } from "~/lib/admin";
 import { applyEdit, describeEdit, parseEdit } from "~/lib/credits/edits";
 import { sheetsClient } from "~/lib/credits/load";
@@ -8,12 +7,10 @@ import { record } from "~/lib/log";
 import { ViewConflict } from "~/lib/credits/sheet";
 import { Sheets } from "~/lib/services/google/sheets";
 
-export const prerender = false;
-
 /* Every change the signed-in pages make to the Sheet comes through here. A
    change to views answers with the `updated at` it wrote, which the page
    reads back before it says Saved; a conflict is 409, with what changed. */
-export const POST: APIRoute = async ({ request }) => {
+export const POST = async (request: Request): Promise<Response> => {
   const access = await adminAccess(request);
   if (!access.allowed) {
     return refusal(access.denial, access.who?.profile);

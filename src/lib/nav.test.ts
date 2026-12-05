@@ -44,6 +44,21 @@ test("every page is a static file", () => {
   }
 });
 
+/* Astro builds the pages and never runs in production (ADR 0016): an endpoint
+   here would answer under `astro dev` and be the 404 page once deployed. The
+   Worker's routes are in src/server, in ~/server/router's table */
+test("src/pages holds nothing but pages", () => {
+  const files = (dir: string): string[] =>
+    readdirSync(new URL(`../pages/${dir}`, import.meta.url), {
+      withFileTypes: true,
+    }).flatMap((entry) =>
+      entry.isDirectory()
+        ? files(`${dir}${entry.name}/`)
+        : [`${dir}${entry.name}`],
+    );
+  expect(files("").filter((file) => !file.endsWith(".astro"))).toEqual([]);
+});
+
 test("every admin page is a static shell that reads nothing on the server", () => {
   for (const route of ADMIN_ROUTES) {
     const source = readFileSync(
@@ -67,7 +82,7 @@ test("every API that hands out board data asks the gate first", () => {
   ];
   for (const file of gated) {
     const source = readFileSync(
-      new URL(`../pages/${file}`, import.meta.url),
+      new URL(`../server/${file}`, import.meta.url),
       "utf8",
     );
     expect(source, file).toContain("adminAccess(request)");
@@ -75,7 +90,7 @@ test("every API that hands out board data asks the gate first", () => {
 
   /* and no other api route quietly reads the Sheet or the log */
   const all = (dir: string): string[] =>
-    readdirSync(new URL(`../pages/${dir}`, import.meta.url), {
+    readdirSync(new URL(`../server/${dir}`, import.meta.url), {
       withFileTypes: true,
     }).flatMap((entry) =>
       entry.isDirectory()
@@ -84,7 +99,7 @@ test("every API that hands out board data asks the gate first", () => {
     );
   for (const file of all("api").filter((f) => !f.endsWith(".test.ts"))) {
     const source = readFileSync(
-      new URL(`../pages/${file}`, import.meta.url),
+      new URL(`../server/${file}`, import.meta.url),
       "utf8",
     );
     const private_ =
@@ -98,9 +113,9 @@ test("every API that hands out board data asks the gate first", () => {
   }
 });
 
-/* /api/stats is answered ahead of Astro, so not under src/pages, and with an
+/* /api/stats is answered by a prefix in ~/server/forward, and with an
    administrator's password. That it asks the gate first, for GETs only, is
-   held by stats-api.test and ahead-of-astro.test; this holds that nothing
+   held by stats-api.test and forward.test; this holds that nothing
    else reads the password */
 test("no module but the stats route reads the stats credentials", () => {
   const files = (dir: string): string[] =>

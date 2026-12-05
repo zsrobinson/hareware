@@ -1,13 +1,10 @@
-import type { APIRoute } from "astro";
 import { refusal } from "~/lib/admin-api";
 import { adminAccess } from "~/lib/admin";
 import { loadSheet } from "~/lib/credits/load";
 
-export const prerender = false;
-
 /* The Sheet's real names: the board's only. WordPress is read, and the archive
    built, in the browser (ADR 0012), so this is all the Worker does. */
-export const GET: APIRoute = async ({ request }) => {
+export const GET = async (request: Request): Promise<Response> => {
   const access = await adminAccess(request);
   if (!access.allowed) return refusal(access.denial, access.who?.profile);
 

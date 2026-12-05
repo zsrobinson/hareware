@@ -4,8 +4,7 @@ import { GUILD_ID } from "./services/discord/config";
 const workers = vi.hoisted(() => ({ env: {} as Record<string, string> }));
 vi.mock("cloudflare:workers", () => workers);
 
-const { guildMember, guildMembers, readGuildMembers } =
-  await import("./member");
+const { guildMember, membersById, MAX_LOOKUPS } = await import("./member");
 
 const USER = "342850506328117249";
 const CDN = "https://cdn.discordapp.com";
@@ -159,89 +158,49 @@ test("is unreachable without a bot token, without asking discord", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-/* the guild avatar wins over the account one, as it does per user */
-test("maps every id in the list to its avatar url", async () => {
+/* the log's names: one lookup per id, never a read of the whole guild */
+test("looks up each id once and leaves out who is not a member", async () => {
   workers.env.DISCORD_BOT_TOKEN = "bot";
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify([
-            { user: { id: "1", username: "zach", avatar: "abc" } },
-            {
-              user: { id: "2", username: "kai", avatar: "def" },
-              avatar: "a_g",
-            },
-            { user: { username: "nameless" } },
-          ]),
-        ),
-    ),
-  );
-
-  const guild = await guildMembers();
-
-  expect(guild.get("1")?.avatarUrl).toBe(`${CDN}/avatars/1/abc.png?size=64`);
-  expect(guild.get("2")?.avatarUrl).toBe(
-    `${CDN}/guilds/${GUILD_ID}/users/2/avatars/a_g.gif?size=64`,
-  );
-  /* an entry with no user id is dropped rather than keyed on undefined */
-  expect(guild.size).toBe(2);
-});
-
-test.each([
-  ["a 403 without the members intent", new Response("no", { status: 403 })],
-  ["a body that is not a list", new Response(JSON.stringify({}))],
-])(
-  "answers an empty guild for %s, so every row is a ghost",
-  async (_, reply) => {
-    workers.env.DISCORD_BOT_TOKEN = "bot";
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => reply),
-    );
-
-    expect(await guildMembers()).toEqual(new Map());
-  },
-);
-
-test("a required guild read exposes Discord refusal instead of claiming it is empty", async () => {
-  workers.env.DISCORD_BOT_TOKEN = "bot";
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response("no", { status: 403 })),
-  );
-
-  await expect(readGuildMembers()).rejects.toThrow(/Server Members intent/);
-});
-
-/* discord answers at most 1000 members a request */
-test("pages through a guild larger than one request", async () => {
-  workers.env.DISCORD_BOT_TOKEN = "bot";
-  const page = (from: number, count: number) =>
-    Array.from({ length: count }, (_, i) => ({
-      user: { id: String(from + i), username: `u${from + i}` },
-    }));
   const fetchMock = vi.fn(async (url: string) =>
-    new URL(url).searchParams.get("after") === "0"
-      ? new Response(JSON.stringify(page(1, 1000)))
-      : new Response(JSON.stringify(page(1001, 3))),
+    url.endsWith("/members/1")
+      ? new Response(
+          JSON.stringify({
+            roles: [],
+            user: { id: "1", username: "zach", avatar: "abc" },
+          }),
+        )
+      : new Response(JSON.stringify({ code: 10007 }), { status: 404 }),
   );
   vi.stubGlobal("fetch", fetchMock);
 
-  const guild = await readGuildMembers();
+  const found = await membersById(["1", "2", "1"]);
 
-  expect(guild.size).toBe(1003);
-  expect(
-    new URL(String(fetchMock.mock.calls[1]![0])).searchParams.get("after"),
-  ).toBe("1000");
+  expect([...found.keys()]).toEqual(["1"]);
+  expect(found.get("1")?.avatarUrl).toBe(`${CDN}/avatars/1/abc.png?size=64`);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+    `https://discord.com/api/v10/guilds/${GUILD_ID}/members/1`,
+    `https://discord.com/api/v10/guilds/${GUILD_ID}/members/2`,
+  ]);
 });
 
-test("does not ask discord for the guild without a bot token", async () => {
+/* the free plan allows 50 subrequests a request */
+test(`looks up at most ${MAX_LOOKUPS} people for one page`, async () => {
+  workers.env.DISCORD_BOT_TOKEN = "bot";
+  const fetchMock = vi.fn(
+    async () => new Response(JSON.stringify({ roles: [], user: {} })),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+
+  const ids = Array.from({ length: MAX_LOOKUPS + 10 }, (_, i) => String(i));
+  expect((await membersById(ids)).size).toBe(MAX_LOOKUPS);
+  expect(fetchMock).toHaveBeenCalledTimes(MAX_LOOKUPS);
+});
+
+test("does not ask discord without a bot token", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
 
-  expect(await guildMembers()).toEqual(new Map());
+  expect(await membersById(["1"])).toEqual(new Map());
   expect(fetchMock).not.toHaveBeenCalled();
 });

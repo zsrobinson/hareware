@@ -47,10 +47,7 @@ export async function reminderView(): Promise<ReminderView> {
   const log = (async () => {
     try {
       const rows = env.DB
-        ? (await recent(env.DB, 300)).filter(
-            (row) =>
-              row.action === "social-ping" || row.action === "mark-posted",
-          )
+        ? await recent(env.DB, ["social-ping", "mark-posted"], 300)
         : [];
       return { rows };
     } catch (error) {

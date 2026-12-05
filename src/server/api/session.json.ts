@@ -1,4 +1,3 @@
-import type { APIRoute } from "astro";
 import { viewer } from "~/lib/admin";
 
 /*
@@ -6,7 +5,7 @@ import { viewer } from "~/lib/admin";
   here who is looking, and this is never cached. It answers who they are, not
   what they may do: /api/access.json and the gated APIs answer that.
 */
-export const GET: APIRoute = async ({ request }) => {
+export const GET = async (request: Request): Promise<Response> => {
   const who = await viewer(request);
 
   return Response.json(

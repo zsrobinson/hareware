@@ -14,7 +14,7 @@ type ServiceAccount = { client_email: string; private_key: string };
 export type Rows = string[][];
 
 export class Sheets {
-  private token?: { value: string; expires: number };
+  private token?: Token;
   private readonly key: ServiceAccount;
 
   constructor(
@@ -38,22 +38,32 @@ export class Sheets {
    * absent from the result, not an empty list: those are different answers
    */
   async read(titles: string[]): Promise<Map<string, Rows>> {
+    if (titles.length === 0) return new Map();
+
+    /* every tab usually exists, so ask for them all in one call; Google
+       refuses the whole batch with a 400 if one is missing, and only then is
+       the list of tabs worth a second call */
+    const first = await this.request(this.batchGet(titles));
+    if (first.ok) return this.found(titles, await first.json());
+    if (first.status !== 400) throw await refusal(first);
+
     const existing = new Set(await this.tabs());
     const present = titles.filter((title) => existing.has(title));
-    const found = new Map<string, Rows>();
-    if (present.length === 0) return found;
+    if (present.length === 0) return new Map();
+    return this.found(present, await this.call(this.batchGet(present)));
+  }
 
+  private batchGet(titles: string[]) {
     const params = new URLSearchParams();
-    for (const title of present) params.append("ranges", quote(title));
+    for (const title of titles) params.append("ranges", quote(title));
+    return `${API}/${this.spreadsheetId}/values:batchGet?${params}`;
+  }
 
-    const body = (await this.call(
-      `${API}/${this.spreadsheetId}/values:batchGet?${params}`,
-    )) as { valueRanges?: { values?: Rows }[] };
-
-    present.forEach((title, index) =>
-      found.set(title, body.valueRanges?.[index]?.values ?? []),
+  private found(titles: string[], body: unknown): Map<string, Rows> {
+    const ranges = (body as { valueRanges?: { values?: Rows }[] }).valueRanges;
+    return new Map(
+      titles.map((title, index) => [title, ranges?.[index]?.values ?? []]),
     );
-    return found;
   }
 
   async addTab(title: string): Promise<void> {
@@ -92,8 +102,8 @@ export class Sheets {
     );
   }
 
-  private async call(url: string, body?: unknown, method?: string) {
-    const response = await fetch(url, {
+  private async request(url: string, body?: unknown, method?: string) {
+    return fetch(url, {
       method: method ?? (body === undefined ? "GET" : "POST"),
       headers: {
         authorization: `Bearer ${await this.accessToken()}`,
@@ -101,15 +111,11 @@ export class Sheets {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  }
 
-    if (!response.ok) {
-      /* Google's error body names the cause (not shared, API disabled), and
-         holds nothing secret */
-      const detail = await response.text().catch(() => "");
-      throw new Error(
-        `google sheets answered ${response.status}: ${detail.slice(0, 300)}`,
-      );
-    }
+  private async call(url: string, body?: unknown, method?: string) {
+    const response = await this.request(url, body, method);
+    if (!response.ok) throw await refusal(response);
     return response.json();
   }
 
@@ -117,6 +123,13 @@ export class Sheets {
     if (this.token && this.token.expires > Date.now() + 60_000)
       return this.token.value;
 
+    this.token = (await sharedToken.read(this.key)) ?? (await this.signIn());
+    return this.token.value;
+  }
+
+  /* the RS256 signature is most of what reading the Sheet costs in CPU, so a
+     token is signed for once and shared (see `sharedToken`) */
+  private async signIn(): Promise<Token> {
     const now = Math.floor(Date.now() / 1000);
     const assertion = await signJwt(this.key, {
       iss: this.key.client_email,
@@ -143,12 +156,66 @@ export class Sheets {
       access_token: string;
       expires_in: number;
     };
-    this.token = {
+    const token = {
       value: access_token,
       expires: Date.now() + expires_in * 1000,
     };
-    return access_token;
+    await sharedToken.write(this.key, token);
+    return token;
   }
+}
+
+type Token = { value: string; expires: number };
+
+/*
+  The access token, kept in the Workers Cache API so that a fresh isolate
+  (most requests, at HareWare's traffic) reads it rather than signing again.
+  The cache stays in one data center, is reachable only from this zone's
+  Workers, and is keyed under a hostname that cannot resolve, so no request
+  from outside can be answered from it. It lives until a minute or two before
+  Google's expiry. On workers.dev, in tests, or if the cache fails, every
+  call simply signs, as before.
+*/
+const sharedToken = {
+  key: (account: ServiceAccount) =>
+    `https://google-token.hareware.invalid/${encodeURIComponent(account.client_email)}`,
+
+  cache: () => (globalThis as { caches?: { default?: Cache } }).caches?.default,
+
+  async read(account: ServiceAccount): Promise<Token | undefined> {
+    try {
+      const hit = await this.cache()?.match(this.key(account));
+      if (!hit) return undefined;
+      const token = (await hit.json()) as Token;
+      return token.expires > Date.now() + 60_000 ? token : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+
+  async write(account: ServiceAccount, token: Token): Promise<void> {
+    const seconds = Math.floor((token.expires - Date.now()) / 1000) - 120;
+    if (seconds <= 0) return;
+    try {
+      await this.cache()?.put(
+        this.key(account),
+        Response.json(token, {
+          headers: { "cache-control": `max-age=${seconds}` },
+        }),
+      );
+    } catch {
+      /* a token not shared is only signed again next time */
+    }
+  },
+};
+
+/* Google's error body names the cause (not shared, API disabled), and holds
+   nothing secret */
+async function refusal(response: Response): Promise<Error> {
+  const detail = await response.text().catch(() => "");
+  return new Error(
+    `google sheets answered ${response.status}: ${detail.slice(0, 300)}`,
+  );
 }
 
 function parseKey(keyJson: string): ServiceAccount {

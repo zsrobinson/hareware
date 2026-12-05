@@ -1,0 +1,17 @@
+---
+/*
+  A static shell (ADR 0012): the island asks the gated /api/print/ for
+  Mixam's options and prices, and draws the refusal itself if the answer is
+  no.
+*/
+import Dashboard from "~/layouts/dashboard.astro";
+import EarlyFetch from "~/components/early-fetch.astro";
+import { PrintPage } from "~/components/print/print-page";
+
+export const prerender = true;
+---
+
+<Dashboard title="Print Pricing">
+  <EarlyFetch slot="head" early={{ api: "/api/print/catalog" }} />
+  <PrintPage client:load />
+</Dashboard>

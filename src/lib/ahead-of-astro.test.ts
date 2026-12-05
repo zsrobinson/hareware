@@ -103,3 +103,16 @@ test("answers the board's GET of an allowed stat from WordPress", async () => {
     "https://theumdhare.com/wp-json/jetpack/v4/stats-app/sites/212871363/stats/top-posts?period=month&num=48&max=0",
   ]);
 });
+
+/* Print Pricing's prices are asked of Mixam with a POST, but only ever from
+   a GET of HareWare's, behind the gate */
+test("answers /api/print/ for a GET only, behind the gate", async () => {
+  configure();
+  remote();
+
+  expect(aheadOfAstro(await board("/api/print/catalog", "POST"))).toBeNull();
+  const signedOut = aheadOfAstro(
+    new Request("https://hareware.test/api/print/catalog"),
+  );
+  expect((await signedOut!).status).toBe(401);
+});

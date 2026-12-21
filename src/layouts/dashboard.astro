@@ -43,6 +43,13 @@ const collapsed = false;
     <title>HareWare: {title}</title>
     <ClientRouter />
 
+    {
+      /* anonymous, cookieless visit counts for the public tools. the file
+         lists the pages it counts and drops everything from the board's:
+         https://zsrobinson.com/rabbit.js */
+    }
+    <script is:inline async src="https://zsrobinson.com/rabbit.js"></script>
+
     {/* a page's own additions to the head */}
     <slot name="head" />
   </head>

@@ -33,7 +33,7 @@ export async function post(edit: Edit): Promise<{ updatedAt?: unknown }> {
   if (response.ok) return (await response.json().catch(() => ({}))) as Body;
   if (response.status === 409) {
     const { conflict } = (await response.json().catch(() => ({}))) as Body;
-    throw new Conflict(conflict ?? "Someone else changed this meanwhile");
+    throw new Conflict(conflict ?? "Someone changed this meanwhile");
   }
   const error = await failureOf(response);
   /* the route's own failures, which wrote nothing (~/server/api/sheet); any

@@ -216,7 +216,7 @@ test("a byline someone else changed is a conflict that names it, and nothing of 
 
   await expect(saving).rejects.toThrow(SheetConflict);
   await expect(saving).rejects.toThrow(
-    "Someone else changed who “Penn Name” is on article 7",
+    "Someone changed who “Penn Name” is on article 7",
   );
   expect(tabs.Overrides).toEqual(before);
 });

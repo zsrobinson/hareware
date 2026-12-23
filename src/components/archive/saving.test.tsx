@@ -170,7 +170,7 @@ test("a byline a colleague changed first is not saved over: it says so, and show
   await press(user, "Save");
 
   expect(await toasted()).toMatch(
-    /^Not saved: Someone else changed who “Penn Name” is on article 2 meanwhile\. The page now shows what the Sheet holds/,
+    /^Not saved: Someone changed who “Penn Name” is on article 2 meanwhile\. The page now shows what the Sheet holds/,
   );
   expect(realNamesIn(board)).toEqual(["Ada Example", "Bo Sample"]);
   expect((await screen.findAllByText("Bo Sample")).length).toBeGreaterThan(0);

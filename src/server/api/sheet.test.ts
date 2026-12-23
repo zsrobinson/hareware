@@ -163,7 +163,7 @@ test("someone else's change to the same byline is a 409, logged without a name",
 
   expect(response.status).toBe(409);
   expect(await response.json()).toEqual({
-    conflict: "Someone else changed who “Penn Name” is on article 1 meanwhile",
+    conflict: "Someone changed who “Penn Name” is on article 1 meanwhile",
   });
   expect(shown("Overrides").map((row) => row[3])).toEqual(["Riley Real"]);
   expect(logged.at(-1)!.outcome).toBe("skipped");

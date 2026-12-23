@@ -443,8 +443,8 @@ export async function changeCredits(
       )
         throw new SheetConflict(
           postId === null
-            ? `Someone else changed the rows for “${byline}” that name no article`
-            : `Someone else changed who ${byline ? `“${byline}” is` : "is added"} on article ${postId} meanwhile`,
+            ? `Someone changed the rows for “${byline}” that name no article`
+            : `Someone changed who ${byline ? `“${byline}” is` : "is added"} on article ${postId} meanwhile`,
         );
       for (const cells of there)
         if (!wanted.some((name) => same(name, cells[REAL_NAME]!)))
@@ -509,7 +509,7 @@ export async function changeLabel(
     if (!there && (now === null || rows.some(is(now)))) return null;
     if (was && !there)
       throw new SheetConflict(
-        `Someone else changed the label “${was.label}:” meanwhile`,
+        `Someone changed the label “${was.label}:” meanwhile`,
       );
     if (
       now &&

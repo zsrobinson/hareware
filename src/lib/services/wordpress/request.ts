@@ -16,6 +16,7 @@
 */
 
 import { takeEarly } from "~/lib/early-requests";
+import { fetchWithin } from "~/lib/fetch-within";
 import { errorMessage } from "~/lib/utils";
 import { viaHareWare } from "./urls";
 
@@ -63,7 +64,10 @@ export async function readWordPress(
     let response: Response | undefined;
     let failure: unknown;
     try {
-      response = await fetch(url);
+      /* a reader on a slow connection can see it is slow, and leave */
+      response = await fetchWithin(url, undefined, {
+        stream: typeof document !== "undefined",
+      });
     } catch (thrown) {
       failure = thrown;
     }
@@ -98,7 +102,11 @@ export async function jsonOf<T>(
   if (!response.ok) throw new Error(`${describe} answered ${response.status}`);
   try {
     return (await response.json()) as T;
-  } catch {
-    throw new Throttled(`${describe} answered something other than JSON`);
+  } catch (thrown) {
+    throw new Throttled(
+      thrown instanceof SyntaxError
+        ? `${describe} answered something other than JSON`
+        : `${describe}: ${errorMessage(thrown)}`,
+    );
   }
 }

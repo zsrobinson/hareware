@@ -77,9 +77,13 @@ export async function postsPublishedAfter(instant: Date): Promise<Post[]> {
     "recent posts",
   );
 
-  return rows.filter(
-    (post) => Date.parse(post.publishedAt) > instant.getTime(),
-  );
+  return rows.filter((post) => {
+    const published = Date.parse(post.publishedAt);
+    /* NaN is after nothing, so every post would drop out as already announced */
+    if (Number.isNaN(published))
+      throw new Error(`wordpress recent posts: ${post.link} has no date`);
+    return published > instant.getTime();
+  });
 }
 
 export async function categories(read: ReadOptions = {}): Promise<Category[]> {

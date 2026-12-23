@@ -18,6 +18,21 @@
     },
   ],
 
+  /*
+    What every branch's Preview is given: the same log as production. Its
+    secrets cannot be written here; they are the Worker's Preview settings in
+    the dashboard (docs/runbook.md).
+  */
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "hareware",
+        "database_id": "dbbc955f-2663-4d25-8b5c-fcb1c67276d5",
+      },
+    ],
+  },
+
   // answers /api and /auth from its own table (src/server/router.ts) and runs
   // the cron; Astro only builds the pages (ADR 0016)
   "main": "./src/worker.ts",

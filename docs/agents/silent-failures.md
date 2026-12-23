@@ -31,6 +31,21 @@ strips `custom_id` while editing a message shows the user "HareWare didn't
 respond in time" — even though the endpoint returned `200` with a body Discord
 read. `togglePosted()` keeps the id for this reason.
 
+**A post whose answer was lost may still have been made.** A timeout or a `502`
+says nothing about whether the message went out, and sending it again pings the
+same people twice. So every try of one `postMessage()` carries the same `nonce`
+with `enforce_nonce: true`, and Discord returns the message it already made
+instead of another. It remembers a nonce only for "the past few minutes"
+(its docs, 2026-12-23): never retry a post later than that on its strength.
+
+**The alert about a failed run needs everything the run needed.** It is posted
+by the same Worker with the same bot token, so a cron that never fires or a
+revoked token alerts nobody. `/api/health` says whether the last run happened
+and worked, and the Reminder check workflow asks it every morning from GitHub
+and opens an issue when the answer is no. It reads the log, so a morning that
+posted but could not write its row is reported as one that did not run: look in
+the channel before sending it again.
+
 ## WordPress
 
 **WordPress.com throttles what its cache cannot answer, per address, and says
@@ -42,6 +57,9 @@ Cloudflare's many addresses, drew none; cached answers are never refused
 WordPress has also answered `200` with an HTML page. So every read goes through
 `readWordPress()`, retries on waits of our own choosing, and `jsonOf()` turns a
 body that is not JSON into `Throttled`, never "no posts".
+
+`passThrough()` answers that page as a `502`: passed on as a `200`, the edge
+would hand it to everyone for a minute.
 
 **In a browser, its 429 is a failed fetch.** With no CORS headers the page sees
 `TypeError: Failed to fetch`, not a status. `readWordPress()` counts a failed
@@ -65,6 +83,10 @@ as local time unless a `Z` is appended, which `toPost()` does.
 
 **`x-wp-totalpages` is absent on an empty result.** Read naively it is `NaN`,
 which goes into a URL. `readPage()` treats a missing header as one page.
+
+**A missed morning is not made up.** The reminder's window is always the day
+before its own 8am, whatever happened to the last run, so a morning that did not
+run is announced nowhere unless somebody runs it by hand before the next one.
 
 ## Google Sheets
 

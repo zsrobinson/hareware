@@ -15,6 +15,7 @@ import * as access from "./api/access.json";
 import * as archive from "./api/archive.json";
 import * as run from "./api/automations/run";
 import * as interactions from "./api/discord/interactions";
+import * as health from "./api/health";
 import * as reminder from "./api/reminder.json";
 import * as session from "./api/session.json";
 import * as sheet from "./api/sheet";
@@ -31,6 +32,7 @@ export const ROUTES: Record<string, Methods> = {
   "/api/archive.json": archive,
   "/api/automations/run": run,
   "/api/discord/interactions": interactions,
+  "/api/health": health,
   "/api/reminder.json": reminder,
   "/api/session.json": session,
   "/api/sheet": sheet,

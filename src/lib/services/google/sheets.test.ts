@@ -160,3 +160,20 @@ test("a cache that fails only means signing again", async () => {
   ).resolves.toBeInstanceOf(Map);
   expect(asked[0]).toBe("token");
 });
+
+/* a save writes back what it read, so tabs that only look empty would be
+   emptied by the next one */
+test("an answer in another shape is an error, not empty tabs", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) =>
+      input.includes("oauth2")
+        ? Response.json({ access_token: "ya29.invented", expires_in: 3599 })
+        : Response.json({ ranges: [] }),
+    ),
+  );
+
+  await expect(new Sheets(KEY, "sheet").read(["Overrides"])).rejects.toThrow(
+    "without the tabs asked for",
+  );
+});

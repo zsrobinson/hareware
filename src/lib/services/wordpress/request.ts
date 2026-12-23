@@ -5,10 +5,12 @@
   anywhere else, it goes to WordPress directly.
 
   What WordPress.com does here is undocumented, so this is what it was seen to
-  do (2026-11-08). It throttles requests its cache cannot answer, per address:
-  a dozen at once from one address drew 429s, the same through the Worker,
-  which leaves from Cloudflare's many addresses, drew none, and cached answers
-  are never refused. Its 429 is an HTML page from its edge with no Retry-After,
+  do. It throttles requests its cache cannot answer, per address: a dozen at
+  once from one address drew 429s, the same through the Worker, which leaves
+  from Cloudflare's many addresses, drew none, and neither did cached answers
+  (2026-11-08). The Worker is no way round it: of four pages of posts read
+  through production one after another, the third and fourth drew 429s, and the
+  third was answered about 20 seconds later (2026-12-23). Its 429 is an HTML page from its edge with no Retry-After,
   no rate-limit headers and no CORS headers, so in a browser it is only a
   failed fetch, and that counts as the same thing. Each is retried briefly, on
   waits of our own choosing, and then the caller gets a `Throttled` to explain

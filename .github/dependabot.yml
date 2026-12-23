@@ -23,6 +23,10 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # a minor of Prettier can format files differently, which would fail the
+      # formatting check and hold up everything else in the group
+      - dependency-name: "prettier*"
+        update-types: ["version-update:semver-minor"]
     # the auto-merge workflow knows these two by name
     groups:
       compatible:

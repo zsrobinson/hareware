@@ -16,6 +16,8 @@ next month's replaces it with newer versions.
   included, once one of its pull requests has been open for 90 days and nobody
   has touched any of them. An advisory only a major fixes still gets its own
   pull request; merge or close it.
+- **Prettier** and its plugins, minors too, then `npm run format`. A new
+  version may format files differently, which would hold up the whole group.
 - **Node**, in `.nvmrc`, `engines` and `@types/node`, which move together.
 - **Actions**, in `checks.yml`: GitHub's own two, by major version.
 
@@ -28,6 +30,7 @@ By hand, leave out what is less than a week old:
   `main` while its checks ran. Press **Update branch**; auto-merge is still on.
   Left alone, the monthly one is rebased at its next run, a security one is
   not.
+- **A review comment left unresolved** also holds a merge.
 - **`ESTRICTALLOWSCRIPTS` in Verify**: a package wants to run a script as it
   installs. None here needs one. Find out why, then answer for it in
   `allowScripts` in `package.json`, `false` unless something breaks without it.
@@ -40,9 +43,11 @@ By hand, leave out what is less than a week old:
 
 Verify installs from the lockfile, type checks, lints, tests, and then opens
 the built site in Chrome (`npm run smoke`): every page loads without an error,
-an article becomes Instagram images, a board page draws for a member and refuses
-anyone else. The outside systems are stubs, and a request to a live one fails
-the test.
+an article becomes Instagram images, the newsletter lists articles, a magazine
+gets a price, a board page draws for a member and refuses anyone else. The
+outside systems are stubs, and a request to a live one fails the test. A test
+that fails is tried once more in CI; one that then passes is listed as `flaky`
+at the end of the log, and is worth fixing.
 
 It does not see how a page looks, or exercise Discord sign-in, writes to the
 Sheet, or the reminder. A bad update there shows on the site; revert it.

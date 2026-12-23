@@ -163,10 +163,10 @@ test("a read back that fails, or an answer with no stamp, is not confirmed", asy
   ).toBe("unconfirmed");
 });
 
-test("a refused or failed save says what went wrong, and is not Saved", async () => {
+test("a failed save says what went wrong, and one with no answer is not called failed", async () => {
   const copy = pageViews(payload([rowOf(all, 1, "T0")]), "articles");
   serve(
-    () => new Response("google sheets answered 500", { status: 502 }),
+    () => new Response("google sheets answered 500", { status: 424 }),
     () => Response.json(payload([rowOf(renamed, 1, "T1")])),
   );
   expect(
@@ -195,7 +195,7 @@ test("a refused or failed save says what went wrong, and is not Saved", async ()
         starter,
       )
     ).status,
-  ).toBe("failed");
+  ).toBe("unconfirmed");
 });
 
 test("a save based on an older copy comes back as a conflict, and Overwrite is based on the Sheet's", async () => {

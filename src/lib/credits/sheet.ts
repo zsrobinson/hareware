@@ -13,7 +13,7 @@
   reaches WordPress, the repository, the log, or a page outside the board's.
 */
 
-import type { Rows, Sheets } from "~/lib/services/google/sheets";
+import { widest, type Rows, type Sheets } from "~/lib/services/google/sheets";
 import { DEFAULT_LABELS, ROLES, isRole, type Label, type Role } from "./labels";
 
 const TABS = {
@@ -111,15 +111,15 @@ export async function readSheet(sheets: Sheets): Promise<SheetState> {
     const found = await sheets.read(Object.values(TABS));
     const problems: SheetProblem[] = [];
 
-    const read = table("overrides", found.get(TABS.overrides))
+    const read = table("overrides", found.get(TABS.overrides), problems)
       .map((row) => toOverride(row, problems))
       .filter((o) => o !== undefined);
     const overrides = read.filter((o): o is Override => "postId" in o);
     const unscoped = read.filter((o): o is Unscoped => !("postId" in o));
-    const ignored = table("ignored", found.get(TABS.ignored))
+    const ignored = table("ignored", found.get(TABS.ignored), problems)
       .map((row) => toIgnored(row, problems))
       .filter((i): i is Ignored => i !== undefined);
-    const labels = table("labels", found.get(TABS.labels))
+    const labels = table("labels", found.get(TABS.labels), problems)
       .map((row) => toLabel(row, problems))
       .filter((l): l is Label => l !== undefined);
 
@@ -129,7 +129,7 @@ export async function readSheet(sheets: Sheets): Promise<SheetState> {
       unscoped,
       ignored,
       labels: labels.length > 0 ? labels : null,
-      views: table("views", found.get(TABS.views)).map(toViewRow),
+      views: table("views", found.get(TABS.views), problems).map(toViewRow),
       problems,
       tabs: {
         overrides: found.has(TABS.overrides),
@@ -156,15 +156,52 @@ export function labelsIn(state: SheetState): Label[] {
 type Row = { row: number; cells: Record<string, string> };
 
 /**
+ * what a tab's first row names, or HareWare's own column order when it names
+ * none of them. `trouble` is why the tab must not be written: a column that
+ * cannot be told apart would be lost from every row. Only a missing `note` is
+ * no trouble, as nothing is read wrong without one: it is counted as the
+ * column after the last with anything in it, and the next save heads it
+ */
+function headings(tab: Tab, rows: Rows) {
+  const known = COLUMNS[tab];
+  if (rows.length === 0)
+    return { columns: known, hasHeader: false, trouble: null };
+  const first = rows[0]!.map((cell) => cell.trim().toLowerCase());
+  if (!first.some((cell) => known.includes(cell)))
+    return {
+      columns: known,
+      hasHeader: false,
+      trouble: `The first row of the Sheet's ${TABS[tab]} tab must be its headings: ${known.join(", ")}. Nothing can be saved there until it is.`,
+    };
+  if (known.includes("note") && !first.includes("note")) {
+    while (first.length < widest(rows)) first.push("");
+    first.push("note");
+  }
+  const wrong = known.filter(
+    (name) => first.filter((cell) => cell === name).length !== 1,
+  );
+  return {
+    columns: first,
+    hasHeader: true,
+    trouble:
+      wrong.length > 0
+        ? `The first row of the Sheet's ${TABS[tab]} tab must have each of these headings once: ${wrong.join(", ")}. Nothing can be saved there until it does.`
+        : null,
+  };
+}
+
+/**
  * a tab's rows keyed by column name, from its header when it has one. A tab
  * typed in by hand without a header is read in HareWare's column order
  */
-function table(tab: Tab, rows: Rows | undefined): Row[] {
+function table(
+  tab: Tab,
+  rows: Rows | undefined,
+  problems: SheetProblem[],
+): Row[] {
   if (!rows || rows.length === 0) return [];
-  const known = COLUMNS[tab];
-  const first = rows[0]!.map((cell) => cell.trim().toLowerCase());
-  const hasHeader = first.some((cell) => known.includes(cell));
-  const columns = hasHeader ? first : known;
+  const { columns, hasHeader, trouble } = headings(tab, rows);
+  if (trouble) problems.push({ tab: TABS[tab], row: 1, message: trouble });
 
   return rows
     .slice(hasHeader ? 1 : 0)
@@ -275,39 +312,63 @@ function toLabel({ row, cells }: Row, problems: SheetProblem[]) {
 /* ---- writing -------------------------------------------------------------- */
 
 /*
-  Every write reads the tab, changes the rows it means to, and writes the tab
-  back whole, keeping every row it did not mean to change exactly as it was,
-  including ones it could not parse. Two people saving at the same moment is
-  last-writer-wins, which a club of editors can live with.
+  Every write reads the tab, makes one change to what it just read, and writes
+  the tab back whole in one call. A change says what it takes the tab to hold
+  ("this byline was X, now Y"); where the tab says otherwise, someone else
+  changed the same thing, and it is refused rather than either side lost. Rows
+  and columns HareWare does not know go back as they were.
+
+  Google offers no lock, so one gap is left: a save that reads the tab between
+  another's read and its write overwrites that other save whole. The gap is the
+  one call that writes, with nothing done in between.
 */
 
+/** refused because of what the Sheet says now: someone changed it meanwhile */
+export class SheetConflict extends Error {}
+
+/**
+ * `change` is given the rows with HareWare's columns first, in its order, and
+ * then the tab's others, which a row keeps by keeping its cells. It may change
+ * the rows in place, and returns null when the tab already says it all
+ */
 async function rewrite(
   sheets: Sheets,
   tab: Tab,
-  change: (rows: Rows) => Rows,
+  change: (rows: Rows) => Rows | null,
 ): Promise<void> {
   const title = TABS[tab];
   const found = await sheets.read([title]);
+  const old = found.get(title) ?? [];
+  const { columns, trouble } = headings(tab, old);
+  if (trouble) throw new Error(trouble);
+
+  /* where each column is in the tab: HareWare's, then the rest */
+  const known = COLUMNS[tab].map((name) => columns.indexOf(name));
+  const places = [
+    ...known,
+    ...Array.from({ length: widest(old) }, (_, at) => at).filter(
+      (at) => !known.includes(at),
+    ),
+  ];
+  const changed = change(
+    old.slice(1).map((cells) => places.map((at) => cells[at] ?? "")),
+  );
+  if (!changed) return;
+
   if (!found.has(title)) await sheets.addTab(title);
-
-  const current = found.get(title) ?? [];
-  const known = COLUMNS[tab];
-  const hasHeader =
-    current.length > 0 &&
-    current[0]!.some((cell) => known.includes(cell.trim().toLowerCase()));
-  const header = hasHeader
-    ? current[0]!.map((cell) => cell.trim().toLowerCase())
-    : known;
-  const body = hasHeader ? current.slice(1) : current;
-
-  /* the change works in HareWare's column order whatever the tab's own is */
-  const toKnown = (cells: string[]) =>
-    known.map((name) => cells[header.indexOf(name)] ?? "");
-  const fromKnown = (cells: string[]) =>
-    header.map((name) => cells[known.indexOf(name)] ?? "");
-
-  const changed = change(body.map(toKnown)).map(fromKnown);
-  await sheets.replace(title, [header, ...changed]);
+  await sheets.replace(
+    title,
+    [
+      /* as typed, with `note` where it was missing */
+      columns.map((name, at) => old[0]?.[at] || name),
+      ...changed.map((cells) => {
+        const row: string[] = [];
+        places.forEach((at, i) => (row[at] = cells[i] ?? ""));
+        return row;
+      }),
+    ],
+    old,
+  );
 }
 
 const blank = (cells: string[]) => cells.every((cell) => !cell.trim());
@@ -316,117 +377,181 @@ const blank = (cells: string[]) => cells.every((cell) => !cell.trim());
 const isPost = (cell: string, postId: number) =>
   cell.trim() !== "" && Number(cell.trim()) === postId;
 
-/** a byline the role being saved prints, and the article's other roles that
-    print it too */
-export type PrintedElsewhere = { byline: string; roles: Role[] };
+/** someone a byline is. Without a `note`, a row keeps the one it has, and a
+    new row is signed */
+export type Named = { realName: string; note?: string };
 
 /**
- * replaces what the Sheet says about one article's credits in one role. Each
- * entry is a printed byline and who it counts as, or a person with no byline
- * to add someone the article does not print. An empty list returns the role
- * to its printed credit line.
- *
- * A row for any role covers this role too, so saving one would leave it
- * standing beside the new rows. For each byline `elsewhere` names, such a row
- * is split instead: kept, as explicit rows, for the other roles that print
- * it. Any-role rows for bylines it does not name are left as they are.
+ * Who one byline is on one article and role: it was these people, now it is
+ * those. No `byline` is the people a role adds that the article does not
+ * print, no `role` a row for any role, and no `postId` a row that counts
+ * nowhere (ADR 0013). The other way round, it is its own undo.
  */
-export async function setArticleCredits(
-  sheets: Sheets,
-  postId: number,
-  role: Role,
-  entries: { byline: string | null; realName: string }[],
-  elsewhere: PrintedElsewhere[] = [],
-  note = "",
-) {
-  await rewrite(sheets, "overrides", (rows) => [
-    ...rows.flatMap((cells) => {
-      const [id = "", rowRole = "", printed = ""] = cells;
-      if (!isPost(id, postId)) return [cells];
-      const r = rowRole.trim().toLowerCase();
-      if (r === role) return [];
-      if (r !== "" || !printed.trim()) return [cells];
-      const here = elsewhere.find((e) => same(e.byline, printed));
-      if (!here) return [cells];
-      return here.roles.map((other) => {
-        const split = [...cells];
-        split[1] = other;
-        return split;
-      });
-    }),
-    ...entries
-      .filter((entry) => entry.realName.trim())
-      .map((entry) => [
-        String(postId),
-        role,
-        entry.byline?.trim() ?? "",
-        entry.realName.trim(),
-        note,
-      ]),
-  ]);
-}
-
-/** who a byline is on one article and role: no names returns it to as printed */
-export type BylineOn = {
-  postId: number;
-  /** null for a row that holds in any role */
+export type CreditChange = {
+  postId: number | null;
   role: Role | null;
-  byline: string;
-  realNames: string[];
-  /** kept on the rows written, as a pasted note is; otherwise they are signed */
-  note?: string;
+  byline: string | null;
+  was: Named[];
+  now: Named[];
 };
 
+/** which change a row belongs to: a post id typed "0123" is 123 */
+export const creditKey = (
+  postId: string | number | null,
+  role: string | null,
+  byline: string | null,
+) =>
+  [
+    String(postId ?? "").trim() && Number(postId),
+    (role ?? "").trim().toLowerCase(),
+    fold(byline ?? ""),
+  ].join("|");
+
+/** whether these rows' names are those people, whatever their order */
+const arePeople = (names: string[], people: Named[]) =>
+  names.every((name) => people.some((p) => same(name, p.realName))) &&
+  people.every((p) => names.some((name) => same(name, p.realName)));
+
 /**
- * says who bylines are on particular articles, in one write: each entry
- * replaces that byline's rows on that article and role. `retire` removes
- * exactly these rows with no post id, and `restore` writes such rows back, so
- * removing or converting them can be undone
+ * makes changes to who bylines are, all of them or none. Only a row whose
+ * name goes is removed and only a name not there is added, so the rest keep
+ * their notes; a row with no name yet is nobody's to judge, and stays.
+ *
+ * One byline's roles on an article are judged together: all are as they were,
+ * or all are as wanted already, as when a save is sent twice. A row for any
+ * role that has gone, beside a role still to be given its name, is one that
+ * someone else split first, and that name may be one they removed
  */
-export async function setBylines(
+export async function changeCredits(
   sheets: Sheets,
-  entries: BylineOn[],
-  retire: Unscoped[] = [],
-  restore: Unscoped[] = [],
+  changes: CreditChange[],
   note = "",
 ) {
-  await rewrite(sheets, "overrides", (rows) => [
-    ...rows.filter(([postId = "", rowRole = "", printed = "", name = ""]) => {
-      const role = rowRole.trim().toLowerCase();
-      if (postId.trim() === "")
-        return !retire.some(
-          (u) =>
-            same(printed, u.byline) &&
-            role === (u.role ?? "") &&
-            same(name, u.realName),
+  await rewrite(sheets, "overrides", (rows) => {
+    const REAL_NAME = 3;
+    const NOTE = 4;
+    const byKey = new Map(
+      changes.map((c) => [
+        creditKey(c.postId, c.role, c.byline),
+        { ...c, there: [] as Rows },
+      ]),
+    );
+    for (const cells of rows) {
+      const [postId, role, byline, realName] = cells;
+      if (realName!.trim())
+        byKey.get(creditKey(postId!, role!, byline!))?.there.push(cells);
+    }
+
+    const all = [...byKey.values()].map((change) => ({
+      ...change,
+      names: change.there.map((cells) => cells[REAL_NAME]!),
+      group: creditKey(change.postId, null, change.byline),
+    }));
+    const groups = Map.groupBy(all, (change) => change.group);
+
+    const gone = new Set<string[]>();
+    const added: Rows = [];
+    for (const { postId, role, byline, now, there, group } of all) {
+      const together = groups.get(group)!;
+      if (
+        !together.every(({ names, was }) => arePeople(names, was)) &&
+        !together.every(({ names, now }) => arePeople(names, now))
+      )
+        throw new SheetConflict(
+          postId === null
+            ? `Someone changed the rows for “${byline}” that name no article`
+            : `Someone changed who ${byline ? `“${byline}” is` : "is added"} on article ${postId} meanwhile`,
         );
-      return !entries.some(
-        (e) =>
-          isPost(postId, e.postId) &&
-          (e.role ?? "") === role &&
-          same(printed, e.byline),
-      );
-    }),
-    ...entries.flatMap((e) =>
-      e.realNames
-        .filter((name) => name.trim())
-        .map((name) => [
-          String(e.postId),
-          e.role ?? "",
-          e.byline.trim(),
-          name.trim(),
-          e.note?.trim() || note,
-        ]),
-    ),
-    ...restore.map((u) => ["", u.role ?? "", u.byline, u.realName, u.note]),
-  ]);
+      for (const cells of there)
+        if (!now.some((person) => same(person.realName, cells[REAL_NAME]!)))
+          gone.add(cells);
+      for (const person of now) {
+        const kept = there.find((c) => same(c[REAL_NAME]!, person.realName));
+        if (kept) {
+          kept[REAL_NAME] = person.realName;
+          kept[NOTE] = person.note ?? kept[NOTE]!;
+        } else
+          added.push([
+            String(postId ?? ""),
+            role ?? "",
+            byline ?? "",
+            person.realName,
+            person.note ?? note,
+          ]);
+      }
+    }
+    return [...rows.filter((cells) => !gone.has(cells)), ...added];
+  });
 }
 
-/** the whole list of credit labels, as the Settings page edits it */
-export async function setLabels(sheets: Sheets, labels: Label[]) {
-  await rewrite(sheets, "labels", () =>
-    labels.map((label) => [label.label.trim(), label.role]),
-  );
+/**
+ * One credit label added (it `was` null), changed, or removed (`now` null).
+ * `at` puts an added one back where it was in the list. `fromDefaults` says
+ * the page showed the defaults, because the tab had none
+ */
+export type LabelChange = {
+  was: Label | null;
+  now: Label | null;
+  at?: number;
+  fromDefaults: boolean;
+};
+
+export async function changeLabel(
+  sheets: Sheets,
+  { was, now, at, fromDefaults }: LabelChange,
+) {
+  await rewrite(sheets, "labels", (rows) => {
+    const labelIn = ([label, role]: string[]) =>
+      toLabel({ row: 0, cells: { label: label!, role: role! } }, []);
+    /* the first label written puts the defaults in the tab with it, or it
+       alone would replace them (see `labelsIn`) */
+    if (!rows.some(labelIn)) {
+      if (!fromDefaults)
+        throw new SheetConflict("Someone cleared the Labels tab meanwhile");
+      rows.push(...DEFAULT_LABELS.map(({ label, role }) => [label, role]));
+    }
+
+    const is = (label: Label | null) => (cells: string[]) => {
+      const read = labelIn(cells);
+      return Boolean(
+        label &&
+        read &&
+        same(read.label, label.label) &&
+        read.role === label.role,
+      );
+    };
+    const isWas = is(was);
+    const there = rows.some(isWas);
+    if (!there && (now === null || rows.some(is(now)))) return null;
+    if (was && !there)
+      throw new SheetConflict(
+        `Someone changed the label “${was.label}:” meanwhile`,
+      );
+    if (
+      now &&
+      rows.some(
+        (cells) =>
+          !isWas(cells) && same(labelIn(cells)?.label ?? "", now.label),
+      )
+    )
+      throw new SheetConflict(`“${now.label}:” is already a label`);
+
+    if (now === null) {
+      const rest = rows.filter((cells) => !isWas(cells));
+      if (!rest.some(labelIn))
+        throw new SheetConflict(
+          "Keep at least one label, or nothing is read as a credit",
+        );
+      return rest;
+    }
+    if (was)
+      return rows.map((cells) =>
+        isWas(cells) ? [now.label, now.role, ...cells.slice(2)] : cells,
+      );
+    const next = rows.filter(labelIn)[at ?? Infinity];
+    const place = next ? rows.indexOf(next) : rows.length;
+    return rows.toSpliced(place, 0, [now.label, now.role]);
+  });
 }
 
 /** lists an article as fine as it is, or takes it off that list */
@@ -436,13 +561,24 @@ export async function setIgnored(
   ignored: boolean,
   note = "",
 ) {
-  await rewrite(sheets, "ignored", (rows) => [
-    ...rows.filter(
-      (cells) => blank(cells) || cells[0]!.trim() !== String(postId),
-    ),
-    ...(ignored ? [[String(postId), "", note]] : []),
-  ]);
+  await listed(
+    sheets,
+    ([id]) => isPost(id!, postId),
+    ignored ? [String(postId), "", note] : null,
+  );
 }
+
+/* the Ignored tab with a row for this, or none; a row already there stays as
+   whoever wrote it left it */
+const listed = (
+  sheets: Sheets,
+  isIt: (cells: string[]) => boolean,
+  row: string[] | null,
+) =>
+  rewrite(sheets, "ignored", (rows) => {
+    if (rows.some(isIt) === (row !== null)) return null;
+    return row ? [...rows, row] : rows.filter((cells) => !isIt(cells));
+  });
 
 /** records that two similar names are different people, or undoes it */
 export async function setDifferentPeople(
@@ -452,10 +588,11 @@ export async function setDifferentPeople(
   note = "",
 ) {
   const key = pairKey(names);
-  await rewrite(sheets, "ignored", (rows) => [
-    ...rows.filter((cells) => blank(cells) || (cells[1] ?? "").trim() !== key),
-    ...(different ? [["", key, note]] : []),
-  ]);
+  await listed(
+    sheets,
+    ([, names]) => names!.trim() === key,
+    different ? ["", key, note] : null,
+  );
 }
 
 /** a pair of names as the Ignored tab stores it, in a fixed order */
@@ -464,10 +601,8 @@ export function pairKey(names: [string, string]) {
 }
 
 /** names compared as people type them: case and spacing do not count */
-export function same(a: string, b: string) {
-  const fold = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
-  return fold(a) === fold(b);
-}
+export const same = (a: string, b: string) => fold(a) === fold(b);
+const fold = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
 /* ---- views ---------------------------------------------------------------- */
 
@@ -491,9 +626,6 @@ export const isViewId = (value: unknown): value is string =>
  */
 export type StoredView = { id: string; view: Record<string, unknown> };
 
-/** the page's views changed since the copy a write was based on */
-export class ViewConflict extends Error {}
-
 /**
  * One change to a page's views. Each carries what its writer's copy was
  * based on: a view's `updated at`, or for a reorder the order it saw.
@@ -513,7 +645,13 @@ export type ViewWrite =
       position?: number;
     }
   | { kind: "delete"; id: string; basedOn: string }
-  | { kind: "reorder"; order: string[]; basedOn: string[] }
+  | {
+      kind: "reorder";
+      order: string[];
+      basedOn: string[];
+      /** ids of rows the page could not read, which keep their places */
+      unreadable: string[];
+    }
   /** the page's views replaced by its starter set */
   | { kind: "restore" };
 
@@ -534,7 +672,7 @@ export function inOrder<T extends { position: number }>(rows: T[]): T[] {
 }
 
 /**
- * Changes one page's views and returns the `updated at` it wrote. It touches
+ * Changes one page's views and returns the `updated at` the change has. It touches
  * only the rows the write means; and a page with no rows yet, which shows
  * its starter set, gets that set written with the change, so the first write
  * keeps the views everyone was looking at. `starter` is that set as the
@@ -557,7 +695,7 @@ export async function writeViews(
   }: { starter: StoredView[] | null; who: string; at?: string },
 ): Promise<string> {
   const conflict = (message: string) => {
-    throw new ViewConflict(message);
+    throw new SheetConflict(message);
   };
   const stored = (view: Record<string, unknown>) => JSON.stringify(view);
   const rowOf = ({ id, view }: StoredView, position: number) => [
@@ -569,10 +707,11 @@ export async function writeViews(
     "",
   ];
 
+  let wrote = at;
   await rewrite(sheets, "views", (rows) => {
     const ofPage = (cells: string[]) =>
       !blank(cells) && same(cells[PAGE] ?? "", page);
-    let next = rows.map((cells) => [...cells]);
+    let next = rows;
     const stamped = new Set<string[]>();
 
     if (write.kind === "restore") {
@@ -597,22 +736,43 @@ export async function writeViews(
         conflict("Someone changed this view since you opened it");
       return cells!;
     };
-    const order = () =>
+    /* the ids in order, less the rows the page could not read: those it
+       names, and any after the first with one id */
+    const order = (unreadable: string[]) =>
       inOrder(
         next
           .filter(ofPage)
-          .map((cells) => ({ cells, position: Number(cells[POSITION]) || 0 })),
-      ).map(({ cells }) => cells[ID]!.trim());
+          .map((cells) => ({
+            id: cells[ID]!.trim(),
+            position: Number(cells[POSITION]) || 0,
+          }))
+          .filter(
+            ({ id }, i, all) =>
+              all.findIndex((each) => each.id === id) === i &&
+              !unreadable.includes(id),
+          ),
+      ).map(({ id }) => id);
+    /* the same write sent again, as when its first answer was lost */
+    const already = (
+      cells: string[] | undefined,
+      view: Record<string, unknown>,
+    ) => {
+      if (cells?.[VIEW] !== stored(view)) return false;
+      wrote = cells[AT]!.trim();
+      return true;
+    };
 
     switch (write.kind) {
       case "save":
       case "rename": {
+        if (!starter && already(find(write.id), write.view)) return null;
         const cells = changed(find(write.id), write.basedOn);
         cells[VIEW] = stored(write.view);
         stamped.add(cells);
         break;
       }
       case "create": {
+        if (already(find(write.id), write.view)) return null;
         if (find(write.id)) conflict("Someone made a view with this id first");
         const last = Math.max(
           0,
@@ -629,7 +789,7 @@ export async function writeViews(
         break;
       }
       case "reorder": {
-        const now = order();
+        const now = order(write.unreadable);
         const equal = (a: string[], b: string[]) =>
           a.length === b.length && a.every((id, i) => id === b[i]);
         if (!equal(now, write.basedOn))
@@ -644,11 +804,10 @@ export async function writeViews(
     }
 
     for (const cells of stamped) {
-      while (cells.length < 6) cells.push("");
       cells[BY] = who;
       cells[AT] = at;
     }
     return next;
   });
-  return at;
+  return wrote;
 }

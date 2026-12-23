@@ -7,7 +7,7 @@
 
 import { vi } from "vitest";
 import { applyEdit, isViewEdit, parseEdit } from "~/lib/credits/edits";
-import { readSheet, ViewConflict, type Override } from "~/lib/credits/sheet";
+import { readSheet, SheetConflict, type Override } from "~/lib/credits/sheet";
 import { queryClient } from "~/lib/query-client";
 import type { Rows, Sheets } from "~/lib/services/google/sheets";
 
@@ -29,6 +29,7 @@ export function stubArchive({
   views,
   viewsTab,
   answer,
+  worker,
 }: {
   posts: StubPost[];
   categories?: [number, string][];
@@ -43,6 +44,9 @@ export function stubArchive({
   viewsTab?: Rows;
   /** how /api/sheet answers in place of writing, as a failure would */
   answer?: () => Response;
+  /** what answers /api/sheet and /api/archive.json, in place of the Sheet
+      above: ./stub-board gives the Worker's own routes */
+  worker?: (url: string, init?: RequestInit) => Promise<Response>;
 }) {
   /* the client outlives a page, as it does between pages: a read another
      test left in it would be drawn instead */
@@ -95,7 +99,7 @@ export function stubArchive({
         updatedAt: await applyEdit(sheets, edit, "Riley Real"),
       });
     } catch (error) {
-      if (error instanceof ViewConflict)
+      if (error instanceof SheetConflict)
         return Response.json({ conflict: error.message }, { status: 409 });
       throw error;
     }
@@ -116,9 +120,11 @@ export function stubArchive({
     vi.fn(async (url: string, init?: RequestInit) =>
       String(url).startsWith("/api/stats/")
         ? new Response("WordPress stats aren't set up", { status: 503 })
-        : String(url) === "/api/sheet"
-          ? write(init?.body as string)
-          : Response.json({ sheet: await sheet() }),
+        : worker
+          ? worker(String(url), init)
+          : String(url) === "/api/sheet"
+            ? write(init?.body as string)
+            : Response.json({ sheet: await sheet() }),
     ),
   );
   vi.stubGlobal("caches", {

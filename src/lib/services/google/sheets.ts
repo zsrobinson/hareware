@@ -15,6 +15,9 @@ type ServiceAccount = { client_email: string; private_key: string };
 /** a cell as the API returns it with the default render: always a string */
 export type Rows = string[][];
 
+/** a write that went out and got no proper answer: the tab may hold it or not */
+export class Unanswered extends Error {}
+
 export class Sheets {
   private token?: Token;
   private readonly key: ServiceAccount;
@@ -32,7 +35,10 @@ export class Sheets {
       `${API}/${this.spreadsheetId}?fields=sheets.properties.title`,
     )) as { sheets?: { properties: { title: string } }[] };
 
-    return (body.sheets ?? []).map((sheet) => sheet.properties.title);
+    /* a spreadsheet always has a tab, so none is a bad answer, not a fact */
+    if (!body.sheets?.length)
+      throw new Error("google sheets answered without the list of tabs");
+    return body.sheets.map((sheet) => sheet.properties.title);
   }
 
   /**
@@ -62,9 +68,15 @@ export class Sheets {
   }
 
   private found(titles: string[], body: unknown): Map<string, Rows> {
-    const ranges = (body as { valueRanges?: { values?: Rows }[] }).valueRanges;
-    /* read as empty tabs, the next save would write that emptiness back */
-    if (ranges?.length !== titles.length)
+    const ranges = (
+      body as { valueRanges?: { range?: string; values?: Rows }[] }
+    ).valueRanges;
+    /* read as empty tabs, the next save would write that emptiness back. An
+       empty tab has no `values`, but every answer names the range it is for */
+    if (
+      ranges?.length !== titles.length ||
+      ranges.some((each) => typeof each.range !== "string")
+    )
       throw new Error("google sheets answered without the tabs asked for");
     return new Map(
       titles.map((title, index) => [title, ranges[index]?.values ?? []]),
@@ -84,27 +96,37 @@ export class Sheets {
   }
 
   /**
-   * makes the tab hold exactly `rows`: written over the top first, then
-   * whatever is left below cleared, so a write cut off halfway leaves a stale
-   * row behind rather than an empty tab
+   * Makes the tab hold exactly `rows` in one call, so nobody reads it half
+   * written and no second call lands late on someone else's save. `old` is
+   * the tab as it was read: whatever `rows` leaves of it is blanked with
+   * empty strings, which clear a cell, where a cell left out is skipped
+   * (developers.google.com/workspace/sheets/api/guides/values, 2026-12-23).
+   *
+   * The range is the tab's first cell because "if it specifies a single cell,
+   * the input data starts at that coordinate and can extend any number of
+   * rows or columns", while data for a range of several, which a tab's bare
+   * name is, "must be within that range": refused once the tab is full.
    */
-  async replace(title: string, rows: Rows): Promise<void> {
-    const width = Math.max(1, ...rows.map((row) => row.length));
-    const padded = rows.map((row) => [
-      ...row,
-      ...Array<string>(width - row.length).fill(""),
-    ]);
-    const range = encodeURIComponent(quote(title));
+  async replace(title: string, rows: Rows, old: Rows): Promise<void> {
+    const height = Math.max(rows.length, old.length);
+    const width = widest([...rows, ...old]);
+    const values = Array.from({ length: height }, (_, row) =>
+      Array.from({ length: width }, (_, column) => rows[row]?.[column] ?? ""),
+    );
+    const range = `${quote(title)}!A1`;
 
-    await this.call(
-      `${API}/${this.spreadsheetId}/values/${range}?valueInputOption=RAW`,
-      { range: quote(title), majorDimension: "ROWS", values: padded },
+    const response = await this.request(
+      `${API}/${this.spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
+      { range, majorDimension: "ROWS", values },
       "PUT",
-    );
-    await this.call(
-      `${API}/${this.spreadsheetId}/values/${encodeURIComponent(`${quote(title)}!A${rows.length + 1}:Z`)}:clear`,
-      {},
-    );
+    ).catch((error: unknown) => {
+      throw new Unanswered(
+        `google sheets did not answer: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
+    if (response.ok) return void (await response.body?.cancel());
+    const { message } = await refusal(response);
+    throw response.status >= 500 ? new Unanswered(message) : new Error(message);
   }
 
   private async request(url: string, body?: unknown, method?: string) {
@@ -231,6 +253,10 @@ function parseKey(keyJson: string): ServiceAccount {
     );
   return { client_email: parsed.client_email, private_key: parsed.private_key };
 }
+
+/** how many columns the widest of these rows has */
+export const widest = (rows: Rows) =>
+  rows.reduce((most, row) => Math.max(most, row.length), 0);
 
 /** 'Tab name', which A1 notation needs for any title with a space in it */
 function quote(title: string) {

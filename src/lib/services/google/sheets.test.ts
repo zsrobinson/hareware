@@ -1,27 +1,10 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { Sheets } from "./sheets";
+import { fakeGoogle, madeKey } from "~/test/fake-google";
+import { Sheets, Unanswered, type Rows } from "./sheets";
 
-/* a key made for the test: Google is never asked */
 let KEY: string;
 beforeAll(async () => {
-  const pair = (await crypto.subtle.generateKey(
-    {
-      name: "RSASSA-PKCS1-v1_5",
-      modulusLength: 2048,
-      publicExponent: new Uint8Array([1, 0, 1]),
-      hash: "SHA-256",
-    },
-    true,
-    ["sign", "verify"],
-  )) as CryptoKeyPair;
-  const der = new Uint8Array(
-    await crypto.subtle.exportKey("pkcs8", pair.privateKey),
-  );
-  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`;
-  KEY = JSON.stringify({
-    client_email: "probe@invented.iam.gserviceaccount.com",
-    private_key: pem,
-  });
+  KEY = await madeKey();
 });
 
 /* the Workers cache, as a map */
@@ -38,41 +21,17 @@ function sharedCache() {
   return stored;
 }
 
-/* Google, with these tabs; records what was asked */
-function google(tabs: Record<string, string[][]>) {
-  const asked: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: string) => {
-      const url = new URL(input);
-      asked.push(url.pathname.endsWith("/token") ? "token" : url.pathname);
-      if (url.hostname === "oauth2.googleapis.com")
-        return Response.json({
-          access_token: "ya29.invented",
-          expires_in: 3599,
-        });
-      if (url.pathname.endsWith(":batchGet")) {
-        const ranges = url.searchParams
-          .getAll("ranges")
-          .map((range) => range.slice(1, -1));
-        if (ranges.some((title) => !(title in tabs)))
-          return new Response("Unable to parse range", { status: 400 });
-        return Response.json({
-          valueRanges: ranges.map((title) => ({ values: tabs[title] })),
-        });
-      }
-      return Response.json({
-        sheets: Object.keys(tabs).map((title) => ({ properties: { title } })),
-      });
-    }),
-  );
-  return asked;
+/* Google, with these tabs */
+function google(tabs: Record<string, Rows>, tabRows?: number) {
+  const fake = fakeGoogle(tabs, tabRows);
+  vi.stubGlobal("fetch", vi.fn(fake.answer));
+  return fake;
 }
 
 afterEach(() => vi.unstubAllGlobals());
 
 test("reads every tab in one call when they all exist", async () => {
-  const asked = google({ Overrides: [["a"]], Views: [] });
+  const { log: asked } = google({ Overrides: [["a"]], Views: [] });
 
   const found = await new Sheets(KEY, "sheet").read(["Overrides", "Views"]);
 
@@ -82,21 +41,21 @@ test("reads every tab in one call when they all exist", async () => {
       ["Views", []],
     ]),
   );
-  expect(asked).toEqual(["token", "/v4/spreadsheets/sheet/values:batchGet"]);
+  expect(asked).toEqual(["token", "get Overrides+Views"]);
 });
 
 /* silent-failures.md: a missing tab and an empty one are different answers */
 test("leaves a missing tab out, rather than reading it as empty", async () => {
-  const asked = google({ Overrides: [["a"]] });
+  const { log: asked } = google({ Overrides: [["a"]] });
 
   const found = await new Sheets(KEY, "sheet").read(["Overrides", "Views"]);
 
   expect(found).toEqual(new Map([["Overrides", [["a"]]]]));
   expect(asked).toEqual([
     "token",
-    "/v4/spreadsheets/sheet/values:batchGet",
-    "/v4/spreadsheets/sheet",
-    "/v4/spreadsheets/sheet/values:batchGet",
+    "get Overrides+Views",
+    "tabs",
+    "get Overrides",
   ]);
 });
 
@@ -119,7 +78,7 @@ test("any other refusal is an error, not an empty Sheet", async () => {
 /* a fresh isolate is a fresh client; the token is signed for once */
 test("a second client reads the token the first one signed for", async () => {
   sharedCache();
-  const asked = google({ Overrides: [] });
+  const { log: asked } = google({ Overrides: [] });
 
   await new Sheets(KEY, "sheet").read(["Overrides"]);
   await new Sheets(KEY, "sheet").read(["Overrides"]);
@@ -129,7 +88,7 @@ test("a second client reads the token the first one signed for", async () => {
 
 test("a shared token about to expire is signed for again", async () => {
   const stored = sharedCache();
-  const asked = google({ Overrides: [] });
+  const { log: asked } = google({ Overrides: [] });
   await new Sheets(KEY, "sheet").read(["Overrides"]);
   const [key] = stored.keys();
   stored.set(
@@ -153,7 +112,7 @@ test("a cache that fails only means signing again", async () => {
       },
     },
   });
-  const asked = google({ Overrides: [] });
+  const { log: asked } = google({ Overrides: [] });
 
   await expect(
     new Sheets(KEY, "sheet").read(["Overrides"]),
@@ -163,17 +122,61 @@ test("a cache that fails only means signing again", async () => {
 
 /* a save writes back what it read, so tabs that only look empty would be
    emptied by the next one */
-test("an answer in another shape is an error, not empty tabs", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: string) =>
-      input.includes("oauth2")
-        ? Response.json({ access_token: "ya29.invented", expires_in: 3599 })
-        : Response.json({ ranges: [] }),
-    ),
-  );
+test.each([
+  { ranges: [] },
+  { valueRanges: [] },
+  /* Google names the range it read even when the tab is empty */
+  { valueRanges: [{}] },
+])(
+  "an answer in another shape is an error, not empty tabs: %j",
+  async (body) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string) =>
+        input.includes("oauth2")
+          ? Response.json({ access_token: "ya29.invented", expires_in: 3599 })
+          : Response.json(body),
+      ),
+    );
 
-  await expect(new Sheets(KEY, "sheet").read(["Overrides"])).rejects.toThrow(
-    "without the tabs asked for",
-  );
+    await expect(new Sheets(KEY, "sheet").read(["Overrides"])).rejects.toThrow(
+      "without the tabs asked for",
+    );
+  },
+);
+
+test("a tab is replaced in one call, which leaves nothing of the old one", async () => {
+  const old = [["a", "b", "c"], ["d", "e", "f"], ["g"]];
+  const { log, shown } = google({ Overrides: structuredClone(old) });
+
+  await new Sheets(KEY, "sheet").replace("Overrides", [["x"]], old);
+
+  expect(shown("Overrides")).toEqual([["x"]]);
+  expect(log).toEqual(["token", "put Overrides"]);
+});
+
+test("a tab with no spare rows still takes one more", async () => {
+  const old = [["a"], ["b"]];
+  const { shown } = google({ Overrides: structuredClone(old) }, 2);
+
+  await new Sheets(KEY, "sheet").replace("Overrides", [...old, ["c"]], old);
+
+  expect(shown("Overrides")).toEqual([["a"], ["b"], ["c"]]);
+});
+
+/* a refusal wrote nothing; anything else may have */
+test("a write refused is told apart from one nobody answered for", async () => {
+  const { hooks } = google({ Overrides: [] });
+  const write = () => new Sheets(KEY, "sheet").replace("Overrides", [], []);
+  const answers = (status: number) =>
+    (hooks.after = (op) => op === "put" && new Response("busy", { status }));
+
+  answers(503);
+  await expect(write()).rejects.toBeInstanceOf(Unanswered);
+  answers(429);
+  await expect(write()).rejects.not.toBeInstanceOf(Unanswered);
+  hooks.after = () => {
+    throw new TypeError("connection lost");
+  };
+  await expect(write()).rejects.toBeInstanceOf(Unanswered);
 });

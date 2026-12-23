@@ -8,7 +8,9 @@ import { Input } from "~/components/ui/input";
 import { type Archive } from "~/lib/credits/archive";
 import { ROLE_NAMES, ROLES, type Label, type Role } from "~/lib/credits/labels";
 import { same } from "~/lib/credits/sheet";
+import { CannotEdit } from "./archive-shell";
 import { Choice } from "./choice";
+import { useRefocus } from "./refocus";
 import { useRemovals } from "./removals";
 import { useEdit } from "./use-edit";
 import { LIST, ROW, RowButtons, Section } from "./settings-section";
@@ -22,26 +24,20 @@ export function Labels({ archive }: { archive: Archive }) {
   const removals = useRemovals(archive.labels, (label) =>
     label.label.toLowerCase(),
   );
+  const refocus = useRefocus();
   const used = (label: string) =>
     archive.articles.filter((a) => a.credits.some((c) => same(c.label, label)))
       .length;
-  /* the whole list is saved each time, as the Sheet's tab holds it */
-  const saveAll = (
-    labels: Label[],
-    done: string,
-    {
-      onSuccess,
-      undoable,
-    }: { onSuccess?: () => void; undoable?: boolean } = {},
-  ) =>
-    save.mutate(
-      {
-        edit: { kind: "labels", labels },
-        done,
-        undo: undoable ? { kind: "labels", labels: archive.labels } : undefined,
-      },
-      { onSuccess },
-    );
+  const canEdit = archive.sheet.status === "read";
+  const fromDefaults =
+    archive.sheet.status === "read" && !archive.sheet.customLabels;
+  const change = (was: Label | null, now: Label | null, at?: number) => ({
+    kind: "label" as const,
+    was,
+    now,
+    at,
+    fromDefaults,
+  });
 
   const remove = (label: Label) => {
     const index = archive.labels.indexOf(label);
@@ -53,24 +49,26 @@ export function Labels({ archive }: { archive: Archive }) {
           : `Removed “${label.label}:”`,
       restored: `Restored “${label.label}:”`,
       undoLabel: `Undo removing ${label.label}:`,
-      edit: (rest) => ({ kind: "labels", labels: rest }),
-      undo: (rest) => ({
-        kind: "labels",
-        labels: [...rest.slice(0, index), label, ...rest.slice(index)],
-      }),
+      edit: () => change(label, null),
+      undo: () => change(null, label, index),
     });
   };
 
   return (
     <Section id="labels" title="Credit labels">
-      <AddLabel
-        busy={save.isPending}
-        onAdd={(label, done) =>
-          saveAll([...archive.labels, label], `Added “${label.label}:”`, {
-            onSuccess: done,
-          })
-        }
-      />
+      {canEdit ? (
+        <AddLabel
+          busy={save.isPending}
+          onAdd={(label, done) =>
+            save.mutate(
+              { edit: change(null, label), done: `Added “${label.label}:”` },
+              { onSuccess: done },
+            )
+          }
+        />
+      ) : (
+        <CannotEdit what="Labels" />
+      )}
       <ul className={LIST}>
         {removals.entries.map(({ key, item: label, removed }) =>
           removed ? (
@@ -81,12 +79,18 @@ export function Labels({ archive }: { archive: Archive }) {
               label={label}
               uses={used(label.label)}
               busy={save.isPending}
+              canEdit={canEdit}
               removeRef={removals.focusBack(key)}
-              onSave={(next) =>
-                saveAll(
-                  archive.labels.map((l) => (l === label ? next : l)),
-                  `Saved “${next.label}:”`,
-                  { undoable: true },
+              editRef={refocus.ref(key)}
+              onClosing={(as) => refocus.to(as.label.toLowerCase())}
+              onSave={(next, done) =>
+                save.mutate(
+                  {
+                    edit: change(label, next),
+                    done: `Saved “${next.label}:”`,
+                    undo: change(next, label),
+                  },
+                  { onSuccess: done },
                 )
               }
               onRemove={() => remove(label)}
@@ -103,15 +107,22 @@ function LabelRow({
   label,
   uses,
   busy,
+  canEdit,
   onSave,
+  onClosing,
   onRemove,
+  editRef,
   removeRef,
 }: {
   label: Label;
   uses: number;
   busy: boolean;
-  onSave: (label: Label) => void;
+  canEdit: boolean;
+  onSave: (label: Label, done: () => void) => void;
+  /** the form is about to give way to the row of this label */
+  onClosing: (as: Label) => void;
   onRemove: () => void;
+  editRef: (element: HTMLElement | null) => void;
   removeRef: (element: HTMLElement | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -125,8 +136,12 @@ function LabelRow({
           onSubmit={(event) => {
             event.preventDefault();
             if (!draft.label.trim()) return;
-            onSave({ ...draft, label: draft.label.trim() });
-            setEditing(false);
+            const next = {
+              ...draft,
+              label: draft.label.trim().replace(/:$/, "").trim(),
+            };
+            onClosing(next);
+            onSave(next, () => setEditing(false));
           }}
         >
           <Input
@@ -157,7 +172,7 @@ function LabelRow({
             variant="ghost"
             type="button"
             onClick={() => {
-              setDraft(label);
+              onClosing(label);
               setEditing(false);
             }}
           >
@@ -178,12 +193,20 @@ function LabelRow({
             : `${uses} ${uses === 1 ? "article" : "articles"}`}
         </span>
       </span>
-      <RowButtons
-        name={`${label.label}:`}
-        onEdit={() => setEditing(true)}
-        onRemove={onRemove}
-        removeRef={removeRef}
-      />
+      {canEdit && (
+        <RowButtons
+          name={`${label.label}:`}
+          onEdit={() => {
+            /* from the label as it is now: an Undo may have changed it since
+               this form was last open */
+            setDraft(label);
+            setEditing(true);
+          }}
+          onRemove={onRemove}
+          editRef={editRef}
+          removeRef={removeRef}
+        />
+      )}
     </li>
   );
 }

@@ -35,17 +35,20 @@ export function RowButtons({
   name,
   onEdit,
   onRemove,
+  editRef,
   removeRef,
 }: {
   name: string;
   onEdit?: () => void;
   onRemove: () => void;
+  editRef?: (element: HTMLElement | null) => void;
   removeRef: (element: HTMLElement | null) => void;
 }) {
   return (
     <span className="text-muted-foreground ml-auto flex">
       {onEdit && (
         <Button
+          ref={editRef}
           variant="ghost"
           size="icon"
           aria-label={`Edit ${name}`}

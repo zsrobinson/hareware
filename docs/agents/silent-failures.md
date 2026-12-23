@@ -159,9 +159,10 @@ nowhere else. Every variable the code reads belongs in `HareWareEnv` in
 
 ## Testing against the real thing
 
-`#instagram-posting` is the club's real channel, and the channel ids are compiled into `src/lib/automations/config.ts` rather than
-supplied per environment — so a local run with no other setting posts to them
-for real. Messages can be deleted; the pings they send cannot be taken back.
+`#instagram-posting` is the club's real channel, and the channel ids are
+compiled into `src/lib/automations/config.ts` rather than supplied per
+environment — so a local run with no other setting posts to them for real.
+Messages can be deleted; the pings they send cannot be taken back.
 
 Set `REMINDERS_TEST_CHANNEL` in `.dev.vars` before running anything that posts.
 

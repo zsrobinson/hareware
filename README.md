@@ -17,9 +17,8 @@ HareWare brings together:
 
 WordPress is the record of what the club published. HareWare reads published
 articles live and keeps no server-side copy. The one fact WordPress does not
-hold, who is really behind a
-pseudonymous byline, lives in a small Google Sheet owned by the club's account,
-beside the board's views of the archive.
+hold, who is really behind a pseudonymous byline, lives in a small Google Sheet
+owned by the club's account, beside the board's views of the archive.
 [ADR 0011](docs/adr/0011-wordpress-is-the-record.md) and
 [ADR 0015](docs/adr/0015-views-are-shared-in-the-sheet.md) have the reasoning.
 
@@ -60,9 +59,8 @@ the kernel’s address-space limit.
 
 ### Checks
 
-GitHub’s `Verify` check runs the type checker, ESLint, tests, formatting,
-and the built site in a browser (`npm run smoke`; it needs workerd, so not on a
-Pi).
+GitHub’s `Verify` check runs the type checker, ESLint, tests, formatting, and
+the built site in a browser (`npm run smoke`; it needs workerd, so not on a Pi).
 Cloudflare’s separate `Workers Builds: hareware` check runs `npm run build`
 (type checking and the production bundle) and deploys the Preview.
 
@@ -120,11 +118,12 @@ release number. There is no separate release workflow or changelog file.
 
 ## The archive
 
-`/articles`, `/people`, `/problems` and `/settings` read every published post from
-the public REST API through the cached `/api/wordpress` pass-through, parse the
-credit lines out of each one, and apply the Sheet, all in the browser (ADR 0012). The server keeps nothing: the browser
-keeps its read of WordPress for up to a day and checks it for new articles
-after ten minutes, and asks for the Sheet on every load and never keeps it.
+`/articles`, `/people`, `/problems` and `/settings` read every published post
+from the public REST API through the cached `/api/wordpress` pass-through, parse
+the credit lines out of each one, and apply the Sheet, all in the browser (ADR
+0012). The server keeps nothing: the browser keeps its read of WordPress for up
+to a day and checks it for new articles after ten minutes, and asks for the
+Sheet on every load and never keeps it.
 
 A credit line is a short paragraph that starts with a known label and a colon:
 `Article by: …`, `Image Credits: …`. The names after it are split on commas,
@@ -146,10 +145,9 @@ unavailable, never zero.
 HareWare reads the Sheet on every load and writes it from the signed-in pages:
 who a byline is on one article from Articles (many at once from Settings),
 ignored problems from Problems, credit labels from Settings, and views from
-Articles and People. Nobody needs to
-open it in normal use, and HareWare adds any tab it is missing the first time
-it saves there. Each tab is read by its header row, so columns can be in any
-order.
+Articles and People. Nobody needs to open it in normal use, and HareWare adds
+any tab it is missing the first time it saves there. Each tab is read by its
+header row, so columns can be in any order.
 
 | Tab         | Columns                                                      | Meaning                                                                                                                                                                                                                                                                                                                                                       |
 | ----------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -165,9 +163,8 @@ changed since is refused, and the page offers to reload or overwrite.
 
 **What is in the Sheet is private.** It never goes into WordPress, the
 repository, the log or a public page. The archive pages are empty shells; the
-APIs that hold the data refuse anybody without `@Editorial Board`, and log
-lines for
-Sheet changes name the kind of change and the post id, never a person.
+APIs that hold the data refuse anybody without `@Editorial Board`, and log lines
+for Sheet changes name the kind of change and the post id, never a person.
 
 Setting it up: a Google Cloud service account, with the Sheets API enabled on
 its project, shared on the Sheet as **Editor**. Its key and the Sheet's id are
@@ -190,10 +187,11 @@ options, and which combinations Mixam allows, come from Mixam's own magazine
 description, so a paper or size Mixam adds appears without a change here; only
 the shipping postcode, the quantities on the curve and the magazine the page
 starts on are set in code (`src/lib/services/mixam/quote.ts`,
-`src/components/print/print-state.ts`). That starting magazine is the one the Hare
-prints: 1,500 Letter copies of 20 pages on 80lb Text satin, stapled, with an
-80lb Cover gloss cover printed inside and not laminated. The quantity curve is linear by default, spaced to show runs of one to
-three thousand well, with a switch to a log scale for the whole range.
+`src/components/print/print-state.ts`). That starting magazine is the one the
+Hare prints: 1,500 Letter copies of 20 pages on 80lb Text satin, stapled, with
+an 80lb Cover gloss cover printed inside and not laminated. The quantity curve
+is linear by default, spaced to show runs of one to three thousand well, with a
+switch to a log scale for the whole range.
 
 Mixam has no public API for this. The page asks, from the browser, the same two
 endpoints Mixam's own quote page uses: they need no key and answer any origin,

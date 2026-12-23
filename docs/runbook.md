@@ -91,9 +91,9 @@ success without doing the thing. Read it before fixing any of them.
 ### If the Sheet is damaged
 
 This has not been tried. HareWare keeps no history of the Sheet, so recovery is
-Google's.
-In the Sheet, **File → Version history → See version history** restores an
-earlier state. HareWare's own saves appear there as the service account.
+Google's. In the Sheet, **File → Version history → See version history**
+restores an earlier state. HareWare's own saves appear there as the service
+account.
 
 If the Sheet itself is lost, start from a copy or a new spreadsheet: share it
 with the service account as **Editor**, then set `GOOGLE_SHEET_ID` for
@@ -193,9 +193,10 @@ Semesters are fixed: Spring is January to May, Fall is June to December.
 Then, about ten minutes:
 
 1. **Does each account still have somebody?** Go down the first table. The ones
-   that lapse quietly are personal: the WordPress account behind the view counts,
-   the Google accounts that own the Sheet and the Cloud project, and the Discord
-   account that owns the application. Google may delete a personal account
+   that lapse quietly are personal: the WordPress account behind the view
+   counts, the Google accounts that own the Sheet and the Cloud project, and the
+   Discord account that owns the application. Google may delete a personal
+   account
    [unused for two years](https://support.google.com/accounts/answer/12418290),
    and Discord
    [does the same](https://support.discord.com/hc/en-us/articles/5106714856215-Inactive-Account-Deletion).
@@ -204,9 +205,10 @@ Then, about ten minutes:
    the owner's, shared with nobody new. It holds real names: never download it
    into this repository or post it in a channel.
 3. **Will anything be billed or expire?** The domain, and the WordPress.com plan.
-4. **Node.** `.nvmrc` names the version builds use. Move to a newer
-   long-term release before its [end of life](https://github.com/nodejs/Release#release-schedule);
-   Node 24's is April 2028. The compatibility date in `wrangler.jsonc` can stay:
+4. **Node.** `.nvmrc` names the version builds use. Move to a newer long-term
+   release before its
+   [end of life](https://github.com/nodejs/Release#release-schedule); Node 24's
+   is April 2028. The compatibility date in `wrangler.jsonc` can stay:
    Cloudflare supports
    [old dates forever](https://developers.cloudflare.com/workers/configuration/compatibility-dates/).
 5. **Dependency pull requests.** Merge or close what has piled up

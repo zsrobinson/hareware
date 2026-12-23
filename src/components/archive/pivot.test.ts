@@ -14,7 +14,7 @@ import {
   type Unit,
 } from "~/lib/credits/stats";
 import { COUNTS, TOPS } from "./chart-config";
-import { clearedState } from "./filters";
+import { clearedState, toFilters } from "./filters";
 import {
   archive,
   credit,
@@ -43,6 +43,7 @@ import {
   type PivotSlice,
 } from "./pivot";
 import { COMPARES } from "./compare";
+import { periodOfShape } from "./view-state";
 import { VIEWS } from "./views";
 
 /*
@@ -299,10 +300,16 @@ const across = ({ row, column }: PivotSlice, { config }: Pivot) =>
   (config.columns === "since" && row === null && column !== null) ||
   (config.rows === "since" && column === null && row !== null);
 
-test.each(COUNTS.map(({ id }) => id))(
-  "every cell and total, as filters, lists on a table exactly what it counts, counting %s",
-  (count) => {
-    const state = clearedState("all");
+/* 12 months back is mid-semester and mid-year, so a view cut by either
+   counts from before it */
+test.each(
+  (["all", "12m"] as const).flatMap((range) =>
+    COUNTS.map(({ id }) => [id, range] as const),
+  ),
+)(
+  "every cell and total, as filters, lists on a table exactly what it counts, counting %s over %s",
+  (count, range) => {
+    const state = clearedState(range);
     const credited = new Set(
       archive.filter((a) => contributionsOn(a).length > 0).map((a) => a.id),
     );
@@ -315,7 +322,12 @@ test.each(COUNTS.map(({ id }) => id))(
     for (const config of counting.filter((c) => c.count === count)) {
       /* a month is a semester's check again, a dozen times over */
       if (config.rows === "month" || config.columns === "month") continue;
-      const pivot = pivotOf(config, archive, NO_FILTERS, archive);
+      const filters = toFilters(
+        state,
+        periodOfShape({ type: "pivot", pivot: config }),
+      );
+      const shown = applyFilters(archive, filters);
+      const pivot = pivotOf(config, shown, filters, archive);
       for (const slice of slicesOf(pivot)) {
         const members = pivot.members(slice);
         if (members.length === 0) continue;

@@ -1,77 +1,39 @@
-# Routine version updates arrive weekly. Security updates remain separate from
-# these version-only groups and use GitHub's separate security-PR limit.
+# At most one update and one security fix open at a time, and both merge
+# themselves (workflows/dependabot-auto-merge.yml). Two at once would each put
+# the other behind main, which main's protection refuses. Why it is this way:
+# docs/dependency-updates.md
 version: 2
 
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "09:00"
       timezone: America/New_York
-    # Six groups, with room for individual major updates awaiting review.
-    open-pull-requests-limit: 8
-    labels:
-      - dependencies
+    # a bad release is usually found out and pulled within days. security
+    # updates never wait
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: Update
       include: scope
+    # majors are done by hand: one left open for 90 days with nobody touching
+    # Dependabot pauses all of it, security fixes included
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # a minor of Prettier can format files differently, which would fail the
+      # formatting check and hold up everything else in the group
+      - dependency-name: "prettier*"
+        update-types: ["version-update:semver-minor"]
+    # the auto-merge workflow knows these two by name
     groups:
-      astro:
-        patterns:
-          - astro
-          - "@astrojs/*"
+      compatible:
+        applies-to: version-updates
+        patterns: ["*"]
         update-types: [minor, patch]
-      cloudflare:
-        patterns:
-          - wrangler
-          - "@cloudflare/*"
-        update-types: [minor, patch]
-      react:
-        patterns:
-          - react
-          - react-dom
-          - "@types/react"
-          - "@types/react-dom"
-        update-types: [minor, patch]
-      # Only this explicit group is eligible for opt-in auto-merge. Keep runtime
-      # frameworks, UI, deploy/build tools and database tooling outside it.
-      routine:
-        patterns:
-          - "@eslint/js"
-          - "@testing-library/dom"
-          - "@testing-library/react"
-          - "@testing-library/user-event"
-          - eslint
-          - eslint-config-prettier
-          - eslint-plugin-astro
-          - eslint-plugin-react-hooks
-          - globals
-          - jsdom
-          - prettier
-          - typescript-eslint
-          - vitest
-          - clsx
-        update-types: [minor, patch]
-      dev:
-        dependency-type: development
-        patterns:
-          - "*"
-        update-types: [minor, patch]
-      production:
-        dependency-type: production
-        update-types: [minor, patch]
-
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 5
-    labels:
-      - dependencies
-    groups:
-      actions:
-        patterns:
-          - "*"
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
         update-types: [minor, patch]

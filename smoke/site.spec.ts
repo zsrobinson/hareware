@@ -6,6 +6,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
+import { PRODUCT_URL } from "~/lib/services/mixam/catalog";
 import { expect, PHOTO, test } from "./network";
 
 /* read off the build, so a page added later is covered without a line here */
@@ -170,9 +171,17 @@ test("the newsletter lists the latest articles", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("Print Pricing shows Mixam's price", async ({ page }) => {
+/* the page itself asks what Mixam offers, and its JavaScript takes that answer
+   rather than asking again */
+test("Print Pricing shows Mixam's price, and asks its options once", async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(request.url()));
   await page.goto("/print");
   await expect(page.getByText("$1,234.00").first()).toBeVisible();
+  expect(asked.filter((url) => url === PRODUCT_URL)).toHaveLength(1);
+  expect(readFileSync("dist/client/print.html", "utf8")).toContain(PRODUCT_URL);
 });
 
 test("a board page refuses someone signed out", async ({ page }) => {

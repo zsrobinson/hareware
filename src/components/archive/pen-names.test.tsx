@@ -9,7 +9,7 @@ import type { Edit } from "~/lib/credits/edits";
 import { DEFAULT_LABELS } from "~/lib/credits/labels";
 import type { Override } from "~/lib/credits/sheet";
 import { ArticlePanel } from "./articles";
-import { PenNames } from "./settings";
+import { PenNames } from "./settings-pen-names";
 
 /* invented names only: what the Sheet maps is private */
 

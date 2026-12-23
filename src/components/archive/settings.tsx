@@ -4,7 +4,7 @@ import { ArchiveShell, type ViewProps } from "./archive-shell";
 import { SavedViews } from "./settings-views";
 import { PenNames } from "./settings-pen-names";
 import { Labels } from "./settings-labels";
-import { LIST, ROW, Section } from "./settings-section";
+import { Section } from "./settings-section";
 
 export function SettingsPage() {
   return (
@@ -20,7 +20,7 @@ function Settings({ archive, reloadButton }: ViewProps) {
       <PenNames archive={archive} reloadButton={reloadButton} />
       <Labels archive={archive} />
       <Section id="views" title="Views">
-        <SavedViews list={LIST} row={ROW} />
+        <SavedViews />
       </Section>
       <SheetStatus archive={archive} />
     </div>

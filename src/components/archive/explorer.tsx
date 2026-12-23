@@ -87,7 +87,14 @@ import {
   reorderIntent,
   saveIntent,
 } from "./view-writes";
-import type { ColumnId, Minimum, Source, TableSort, View } from "./views";
+import {
+  PAGE_NAMES,
+  type ColumnId,
+  type Minimum,
+  type Source,
+  type TableSort,
+  type View,
+} from "./views";
 
 /*
   A table's page: its views as tabs over the filters, the one on screen
@@ -141,11 +148,6 @@ const LAYOUT_ICONS: Record<Shape["type"], LucideIcon> = {
   table: TableIcon,
   chart: ChartColumnIcon,
   pivot: Grid3x3Icon,
-};
-
-const PAGE_NAMES: Record<Source, string> = {
-  articles: "Articles",
-  people: "People",
 };
 
 /* the name a page's open row had in links from before (see open-row.tsx) */

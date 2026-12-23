@@ -154,7 +154,6 @@ export type ViewProps = {
   filters: Filters;
   /** rereads WordPress now, for a page where someone just fixed an article */
   refresh: () => void;
-  refreshing: boolean;
   /** what the filters narrow to, for a caption ("Last 3 months · Sports");
       empty when nothing is set. A phone hides the filters in a sheet, so the
       caption is where the cut shows */
@@ -468,7 +467,6 @@ function Ready({
                   archive,
                   filters,
                   refresh: refreshNow,
-                  refreshing,
                   filterNote: describeFilters(state, period, searching),
                   filterState: state,
                   setFilterState: setState,

@@ -5,8 +5,10 @@ import type { Page } from "~/lib/credits/sheet";
 import { readSheetPayload, SHEET_KEY } from "./archive-data";
 import { formatDateTime } from "./dates";
 import { starterOf, strayRows, usePageViews } from "./saved-views";
+import { LIST, ROW } from "./settings-section";
 import { Confirm, useViewWriter } from "./view-actions";
 import { restoreIntent } from "./view-writes";
+import { PAGE_NAMES } from "./views";
 
 /*
   Settings' list of the board's views: each page's, who saved each and when,
@@ -14,19 +16,7 @@ import { restoreIntent } from "./view-writes";
   set, and a way back to it (ADR 0015).
 */
 
-const PAGE_NAMES: Record<Page, string> = {
-  articles: "Articles",
-  people: "People",
-};
-
-export function SavedViews({
-  list,
-  row,
-}: {
-  /** the bordered list Settings keeps its rows in */
-  list: string;
-  row: string;
-}) {
+export function SavedViews() {
   const { data } = useQuery({
     queryKey: SHEET_KEY,
     queryFn: readSheetPayload,
@@ -35,8 +25,8 @@ export function SavedViews({
   const stray = strayRows(data);
   return (
     <div className="space-y-6">
-      <PageViewsList page="articles" list={list} row={row} />
-      <PageViewsList page="people" list={list} row={row} />
+      <PageViewsList page="articles" />
+      <PageViewsList page="people" />
       {stray.length > 0 && (
         <Unreadable rows={stray} what="for no page HareWare has" />
       )}
@@ -44,15 +34,7 @@ export function SavedViews({
   );
 }
 
-function PageViewsList({
-  page,
-  list,
-  row,
-}: {
-  page: Page;
-  list: string;
-  row: string;
-}) {
+function PageViewsList({ page }: { page: Page }) {
   const views = usePageViews(page);
   const [asking, setAsking] = useState(false);
   const writer = useViewWriter(
@@ -105,9 +87,9 @@ function PageViewsList({
         )}
       </div>
       <p className="text-muted-foreground text-sm">{status}</p>
-      <ul className={list}>
+      <ul className={LIST}>
         {views.views.map(({ view, updatedAt, updatedBy }) => (
-          <li key={view.id} className={row}>
+          <li key={view.id} className={ROW}>
             <span className="min-w-0 flex-1 truncate">{view.label}</span>
             <span className="text-muted-foreground shrink-0 pr-1.5 text-xs">
               {updatedAt

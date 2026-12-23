@@ -541,8 +541,9 @@ function PivotTable({
   const measureName = COUNTS.find((c) => c.id === pivot.grouped.measure)!.label;
 
   return (
-    /* a wide pivot scrolls inside its own box, never the page */
-    <div className="max-w-full overflow-x-auto rounded-lg border">
+    /* a wide pivot scrolls inside its own box, never the page, and is what a
+       cell's star is placed in, or the stars stay behind */
+    <div className="relative max-w-full overflow-x-auto rounded-lg border">
       <table
         ref={table}
         onKeyDown={move}

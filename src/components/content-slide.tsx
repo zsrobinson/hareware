@@ -37,7 +37,7 @@ export function ContentSlide({
     >
       <div
         ref={body}
-        className="[&_h2]:font-display absolute top-0 flex max-w-full list-inside flex-col gap-2 p-6 break-words [&_*]:my-[0.00001px]! [&_h2]:pt-1 [&_h2]:text-xl [&_h2]:font-semibold"
+        className="[&_h2]:font-display absolute top-0 flex max-w-full flex-col gap-2 p-6 break-words [&_*]:my-[0.00001px]! [&_h2]:pt-1 [&_h2]:text-xl [&_h2]:font-semibold [&_li_:is(ol,ul)]:pl-5 [&_ol]:list-inside [&_ol]:list-decimal [&_pre]:font-serif [&_pre]:whitespace-pre-wrap [&_td]:pr-3 [&_th]:pr-3 [&_ul]:list-inside [&_ul]:list-disc"
         // must keep my-[0.00001px] for bug with modern-screenshot and firefox
         style={{ color: state.textColor }}
       >

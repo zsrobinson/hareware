@@ -12,7 +12,9 @@
   - a point no one is waiting for any more (the magazine changed while it
     was queued) is dropped before it is asked;
   - when Mixam doesn't answer, every point waits, BACKOFF_MS doubling, and
-    the one that failed is asked again, up to TRIES times in all;
+    the one that failed keeps its place and is asked again, up to TRIES times
+    in all. Points in line that have seen Mixam answer nothing give up with
+    it, so the page says so in seconds rather than after the last of them;
   - an answer is kept in the browser for an hour (KEEP_MS), so reloading the
     page, or coming back to a magazine, asks Mixam nothing.
 */
@@ -42,7 +44,9 @@ let lastBegan = 0;
 /** no one is asked before this: Mixam failed, and is given a moment */
 let restUntil = 0;
 let rest = BACKOFF_MS;
-const waiting: (() => void)[] = [];
+let lastAnswered = 0;
+type Waiting = { since: number; go: () => void; giveUp: (why: Error) => void };
+let waiting: Waiting[] = [];
 
 /* why an ask was given up, as an Error */
 const abandoned = (signal: AbortSignal): Error =>
@@ -73,9 +77,16 @@ function turn(signal?: AbortSignal): Promise<void> {
     return Promise.resolve();
   }
   return new Promise((go, fail) => {
-    const mine = () => {
-      signal?.removeEventListener("abort", leave);
-      go();
+    const mine: Waiting = {
+      since: Date.now(),
+      go: () => {
+        signal?.removeEventListener("abort", leave);
+        go();
+      },
+      giveUp: (why: Error) => {
+        signal?.removeEventListener("abort", leave);
+        fail(why);
+      },
     };
     const leave = () => {
       const at = waiting.indexOf(mine);
@@ -90,23 +101,46 @@ function turn(signal?: AbortSignal): Promise<void> {
 /* the place goes to the next in line, or is free */
 function release() {
   const next = waiting.shift();
-  if (next) next();
+  if (next) next.go();
   else asking--;
 }
 
-/* `ask`, once fewer than FEW others are being asked and Mixam is not resting */
+/* Mixam's answer to `ask`, once fewer than FEW others are being asked */
 async function inTurn<T>(
   ask: () => Promise<T>,
   signal?: AbortSignal,
 ): Promise<T> {
   await turn(signal);
   try {
-    /* this ask's moment, taken now so the next waits GAP_MS past it */
-    const now = Date.now();
-    const at = Math.max(now, lastBegan + GAP_MS, restUntil);
-    lastBegan = at;
-    await sleep(at - now, signal);
-    return await ask();
+    for (let tries = 1; ; tries++) {
+      /* this ask's moment, taken now so the next waits GAP_MS past it */
+      const now = Date.now();
+      const began = Math.max(now, lastBegan + GAP_MS, restUntil);
+      lastBegan = began;
+      await sleep(began - now, signal);
+      try {
+        const answer = await ask();
+        rest = BACKOFF_MS;
+        lastAnswered = Date.now();
+        return answer;
+      } catch (error) {
+        if (!(error instanceof NoAnswer)) throw error;
+        /* Mixam is busy, or turning this browser away for asking too fast:
+           everyone waits, longer each time it happens. The others asked
+           before this rest began are the same time */
+        if (began >= restUntil) {
+          restUntil = Date.now() + rest;
+          rest = Math.min(rest * 2, 30_000);
+        }
+        if (tries < TRIES) continue;
+        /* given up: the points left, or Try again, begin with a short rest */
+        rest = BACKOFF_MS;
+        const unanswered = waiting.filter((p) => p.since > lastAnswered);
+        waiting = waiting.filter((p) => !unanswered.includes(p));
+        for (const { giveUp } of unanswered) giveUp(error);
+        throw error;
+      }
+    }
   } finally {
     release();
   }
@@ -223,7 +257,7 @@ async function askOnce(
 
 /**
  * Mixam's price for one point, or why it has none. Throws only when Mixam
- * didn't answer after TRIES asks, or no one wants the answer any more
+ * didn't answer it or the points before it, or no one wants the answer any more
  * (`signal`), so nothing keeps a failure.
  */
 export async function readQuote(
@@ -236,21 +270,10 @@ export async function readQuote(
   const known = kept(key);
   if (known) return known;
 
-  for (let tries = 1; ; tries++) {
-    try {
-      const quote = await inTurn(
-        () => askOnce(spec, point, catalog, signal),
-        signal,
-      );
-      rest = BACKOFF_MS;
-      keep(key, quote);
-      return quote;
-    } catch (error) {
-      if (!(error instanceof NoAnswer) || tries >= TRIES) throw error;
-      /* Mixam is busy, or turning this browser away for asking too fast:
-         everyone waits, longer each time it happens */
-      restUntil = Math.max(restUntil, Date.now() + rest);
-      rest = Math.min(rest * 2, 30_000);
-    }
-  }
+  const quote = await inTurn(
+    () => askOnce(spec, point, catalog, signal),
+    signal,
+  );
+  keep(key, quote);
+  return quote;
 }

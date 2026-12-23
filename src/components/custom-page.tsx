@@ -7,6 +7,7 @@ import {
   PenLineIcon,
   PilcrowIcon,
 } from "lucide-react";
+import { useLayoutState } from "~/lib/layout-state";
 import { cn } from "~/lib/utils";
 import { FieldActions, FieldNote, FieldRow, FieldRows } from "./field-row";
 import { GeneratePage } from "./generate-page";
@@ -14,8 +15,9 @@ import { Button, buttonVariants } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 
-function fileToBase64(file: File) {
-  return new Promise<string>((resolve, reject) => {
+/** the file as a data url, if it is a picture this browser can draw */
+async function readImage(file: File) {
+  const uri = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
     /* typed as possibly an ArrayBuffer, whose `toString()` is not an image */
@@ -25,6 +27,10 @@ function fileToBase64(file: File) {
         : reject(new Error("the file did not read as a data url"));
     reader.onerror = reject;
   });
+  const image = new Image();
+  image.src = uri;
+  await image.decode();
+  return uri;
 }
 
 export function CustomPage() {
@@ -44,7 +50,14 @@ export function CustomPage() {
           variant="ghost"
           size="sm"
           className="text-muted-foreground -ml-2 w-fit"
-          onClick={() => setHasSubmitted(false)}
+          onClick={() => {
+            /* the slides' own form may have changed these */
+            const edited = useLayoutState.getState();
+            setTitle(edited.title);
+            setArticleByline(edited.articleByline);
+            setImageByline(edited.imageByline);
+            setHasSubmitted(false);
+          }}
         >
           <ChevronLeftIcon /> Back to the form
         </Button>
@@ -54,7 +67,7 @@ export function CustomPage() {
           defaultImageByline={imageByline}
           imageURI={imageURI ?? ""}
         >
-          {content.split("\n\n").map((para, i) => (
+          {content.split(/\n\s*\n/).map((para, i) => (
             <p dangerouslySetInnerHTML={{ __html: para }} key={i} />
           ))}
         </GeneratePage>
@@ -122,7 +135,7 @@ export function CustomPage() {
                 onChange={(e) => {
                   setImageError(false);
                   if (e.target.files?.length !== 1) return;
-                  fileToBase64(e.target.files[0])
+                  readImage(e.target.files[0])
                     .then(setImageURI)
                     .catch((error: unknown) => {
                       console.error("could not read the image", error);

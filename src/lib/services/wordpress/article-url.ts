@@ -6,10 +6,13 @@ const DATE_FOLDERS = /^\d{4}\/\d{2}\/\d{2}\//;
 
 /**
  * shortens a permalink into the slug we pass around in search params, dropping
- * both the origin and the year/month/day folders
+ * both the origin and the year/month/day folders. In lower case, encoded
+ * accents included, as WordPress keeps its slugs whatever case it is asked in
  */
 export function toArticleSlug(link: string): string {
-  return trimSlashes(pathOf(link) ?? link).replace(DATE_FOLDERS, "");
+  return trimSlashes(pathOf(link) ?? link)
+    .replace(DATE_FOLDERS, "")
+    .toLowerCase();
 }
 
 /**

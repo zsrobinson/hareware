@@ -15,7 +15,7 @@ const ERRORS: Record<string, string> = {
   invalid_state: "That sign-in attempt expired. Try again.",
   discord: "Discord sign-in failed. Try again.",
   not_configured: import.meta.env.DEV
-    ? "Discord sign-in is not configured. Follow the README setup checklist."
+    ? "Discord sign-in is not configured. See Credentials in docs/runbook.md."
     : "Sign-in is temporarily unavailable.",
 };
 

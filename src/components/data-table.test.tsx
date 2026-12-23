@@ -78,19 +78,26 @@ test("a facet's button says its choice", async () => {
   ).toBeTruthy();
 });
 
-test("a table with nothing left in it offers no copy or download", () => {
+test("a table narrowed to nothing offers no copy or download", async () => {
+  const user = userEvent.setup();
   render(
     <DataTable
       csv="invented"
-      columns={[{ accessorKey: "name", header: "Name" }]}
-      controls={({ download }) => download}
-      data={[]}
+      columns={[{ accessorKey: "name", header: "Name", filterFn: () => false }]}
+      facets={[{ id: "name", label: "Name" }]}
+      data={[{ name: "Ada Example" }]}
     />,
   );
-  for (const name of [/^Copy table/, "Download CSV"])
-    expect(
-      screen.getByRole<HTMLButtonElement>("button", { name }).disabled,
-    ).toBe(true);
+  const buttons = [/^Copy table/, "Download CSV"].map((name) =>
+    screen.getByRole<HTMLButtonElement>("button", { name }),
+  );
+  expect(buttons.map((button) => button.disabled)).toEqual([false, false]);
+
+  await user.click(screen.getByRole("button", { name: "Name" }));
+  await user.click(
+    await screen.findByRole("menuitemcheckbox", { name: "Ada Example" }),
+  );
+  expect(buttons.map((button) => button.disabled)).toEqual([true, true]);
 });
 
 test("a narrow table leaves its lesser columns out of view, never out of a copy", async () => {

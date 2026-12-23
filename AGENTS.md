@@ -19,6 +19,9 @@ before proposing that HareWare store articles or track anything unpublished.
 repository, logs, or any page or route reachable without `@Editorial Board`.
 HareWare writes it too, through `/api/sheet` only, so nobody needs to open it;
 tests use invented names, never a real byline paired with a real person.
+The layout's visit counter (`rabbit.js`, kept in the maintainer's portfolio
+repository) counts only the public tools it lists by path. Add a new public tool
+there to have it counted, and never add a board page.
 
 ## Where things are
 

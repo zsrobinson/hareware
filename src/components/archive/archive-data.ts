@@ -36,7 +36,11 @@ import type { SheetPayload } from "~/lib/credits/load";
 import { bodyProse, paragraphs } from "~/lib/credits/parse";
 import { labelsIn } from "~/lib/credits/sheet";
 import { withViews } from "~/lib/credits/views";
-import { allPosts, categories } from "~/lib/services/wordpress/posts";
+import {
+  allPosts,
+  categories,
+  type Post,
+} from "~/lib/services/wordpress/posts";
 import {
   postViewsOf,
   postViewsUrl,
@@ -47,8 +51,8 @@ import {
 const FRESH_MS = 10 * 60_000;
 /* older than this, a stored read is not shown at all */
 const STALE_MS = 24 * 60 * 60_000;
-/* posts parsed before the page gets a turn: about 70 ms on a phone */
-const PARSED_AT_ONCE = 100;
+/* posts parsed before the page gets a turn: about 30 ms on a phone */
+const PARSED_AT_ONCE = 25;
 /* bump when Snapshot or Views changes shape, so a stored copy of the old one
    is not read */
 const CACHE = "hareware-wordpress";
@@ -95,37 +99,49 @@ export function useReadProgress(): Progress {
   );
 }
 
+const parsePost = (post: Post): SourcePost => ({
+  id: post.id,
+  publishedAt: post.publishedAt,
+  link: post.link,
+  title: post.title,
+  categoryIds: post.categoryIds,
+  paragraphs: paragraphs(post.html),
+  prose: bodyProse(post.html),
+});
+
 /* `fresh` goes past every cache, for Refresh: back from fixing an article in
    WordPress, a cached read could still show it unfixed */
 async function readSnapshot(fresh = false): Promise<Snapshot> {
   report({ read: 0, total: 0 });
+  /* each page's bodies are parsed while WordPress sends the next, time
+     otherwise spent waiting */
+  const parsed = new Map<Post, SourcePost>();
+  const parse = async (posts: Post[]) => {
+    for (const [i, post] of posts.entries()) {
+      /* the page is in use while a read runs behind it, and parsing every
+         body in one go holds it still: a second on a phone, at 1,500 posts */
+      if (i % PARSED_AT_ONCE === 0)
+        await new Promise((resume) => setTimeout(resume));
+      parsed.set(post, parsePost(post));
+    }
+  };
+  let parsing = Promise.resolve();
   /* one after the other: sent to WordPress directly, together they are what
      gets throttled */
   const { posts, missing } = await allPosts(
-    (read, total) => report({ read, total }),
+    (read, total, landed) => {
+      report({ read, total });
+      parsing = parsing.then(() => parse(landed));
+      /* what it throws is thrown below, once the reads are done */
+      parsing.catch(() => {});
+    },
     { fresh },
   );
   const sections = await categories({ fresh });
-
-  const parsed: SourcePost[] = [];
-  for (const post of posts) {
-    /* the page is in use while a read runs behind it, and parsing every body
-       in one go holds it still: a second on a phone, at 1,500 posts */
-    if (parsed.length > 0 && parsed.length % PARSED_AT_ONCE === 0)
-      await new Promise((resume) => setTimeout(resume));
-    parsed.push({
-      id: post.id,
-      publishedAt: post.publishedAt,
-      link: post.link,
-      title: post.title,
-      categoryIds: post.categoryIds,
-      paragraphs: paragraphs(post.html),
-      prose: bodyProse(post.html),
-    });
-  }
+  await parsing;
 
   const snapshot: Snapshot = {
-    posts: parsed,
+    posts: posts.map((post) => parsed.get(post)!),
     categories: sections.map((category) => [category.id, category.name]),
     fetchedAt: new Date().toISOString(),
   };

@@ -25,6 +25,8 @@ export type Post = {
 
 export type Category = { id: number; name: string };
 
+type OnPage = (read: number, total: number, posts: Post[]) => void;
+
 type ApiPost = {
   id: number;
   date_gmt: string;
@@ -36,11 +38,11 @@ type ApiPost = {
 
 /**
  * every published post, newest first, and how many WordPress counts beyond
- * them. `onPage` hears each page as it lands, for a page that shows the
- * progress
+ * them. `onPage` hears each page as it lands, with its posts, which are the
+ * very ones returned unless the list moved and was read again
  */
 export async function allPosts(
-  onPage?: (read: number, total: number) => void,
+  onPage?: OnPage,
   read: ReadOptions = {},
 ): Promise<{ posts: Post[]; missing: number }> {
   /* WordPress's cache keeps each page on its own, so just after a post is
@@ -51,7 +53,7 @@ export async function allPosts(
 }
 
 async function everyPage(
-  onPage: ((read: number, total: number) => void) | undefined,
+  onPage: OnPage | undefined,
   read: ReadOptions,
 ): Promise<{ posts: Post[]; missing: number }> {
   const posts = new Map<number, Post>();
@@ -71,7 +73,7 @@ async function everyPage(
     /* a full page and no count of pages: there may be more */
     if (totalPages === null && rows.length >= PER_PAGE)
       throw new Error("wordpress did not say how many posts there are");
-    onPage?.(page, totalPages ?? 1);
+    onPage?.(page, totalPages ?? 1, rows);
     if (page >= (totalPages ?? 1))
       return {
         posts: [...posts.values()],

@@ -3,11 +3,6 @@
   "name": "hareware",
   "compatibility_date": "2026-09-02",
 
-  // nothing of ours imports a node builtin, and Astro no longer runs in the
-  // Worker (ADR 0016), but `astro dev` still does, through the adapter; kept
-  // until a dev run shows it unneeded
-  "compatibility_flags": ["nodejs_compat"],
-
   // without this Cloudflare ignores the Worker's own cache-control headers:
   // /api/wordpress's answers are kept at the edge for a minute through it
   "cache": { "enabled": true },

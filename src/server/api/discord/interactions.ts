@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import { record } from "~/lib/log";
 import { DISCORD_PUBLIC_KEY } from "~/lib/services/discord/config";
 import {
@@ -30,13 +30,17 @@ export const POST = async (request: Request): Promise<Response> => {
 
   const summary = describePress(press, reply);
   if (summary) {
-    await record(env.DB, {
-      source: "button",
-      action: "mark-posted",
-      outcome: "ok",
-      summary,
-      actor: press.member?.user?.id ?? press.user?.id,
-    });
+    /* not awaited: Discord drops an answer that takes over three seconds, and
+       a slow log must not cost somebody their press */
+    waitUntil(
+      record(env.DB, {
+        source: "button",
+        action: "mark-posted",
+        outcome: "ok",
+        summary,
+        actor: press.member?.user?.id ?? press.user?.id,
+      }),
+    );
   }
 
   return Response.json(reply, {

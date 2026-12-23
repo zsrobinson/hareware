@@ -23,33 +23,10 @@ beside the board's views of the archive.
 [ADR 0011](docs/adr/0011-wordpress-is-the-record.md) and
 [ADR 0015](docs/adr/0015-views-are-shared-in-the-sheet.md) have the reasoning.
 
-Shared vocabulary is in [CONTEXT.md](CONTEXT.md), and the decisions behind the
-design are in [docs/adr](docs/adr).
-
-## What changed in v3
-
-- **One published archive.** WordPress replaces the former Notion tracker.
-  Articles, People and Problems connect published work to private credit
-  corrections, with per-article pen names, labels, confirmation and Undo.
-- **Explore the question, then the records.** Tables, charts and pivots share
-  filters, exact-person search and links. Open the articles or contributions
-  behind a count, compare periods, and follow retention by semester since joining.
-  Copy a table or download CSV without losing its scope.
-- **Shared views.** Start with the supplied views, customize them, then use
-  **Save for everyone**. The board can create, rename, reorder and delete views
-  in HareWare; they live in the Sheet rather than requiring a code change.
-  Unsaved edits can be Reset, and conflicting saves offer reload or overwrite.
-- **Words and readership.** Explore article word counts and lifetime Jetpack
-  views. Missing, incomplete and too-new readership counts are explained rather
-  than silently treated as zero.
-- **One interface.** Public tools and board pages share navigation, responsive
-  forms and panels. Compact tabs, keyboard focus and phone layouts received a
-  final polish. UI chrome is monochrome; the logo and exported graphics keep
-  their original brand colors.
-
-The full release is [v3.0.0](https://github.com/zsrobinson/hareware/releases/tag/v3.0.0).
-`beta.hareware.zsrobinson.com` now redirects to production with a **302**, keeping
-its path and query. It is no longer a separate public testing destination.
+Running it, from credentials to handing it over, is in
+[docs/runbook.md](docs/runbook.md). Shared vocabulary is in
+[CONTEXT.md](CONTEXT.md), and the decisions behind the design are in
+[docs/adr](docs/adr).
 
 ## Development
 
@@ -62,7 +39,9 @@ npm run dev
 
 `npm ci` installs the lockfile and generates Worker types through `postinstall`.
 Local secrets belong in the ignored `.dev.vars`; only the features that need
-those secrets require them. See [Environment](#environment).
+those secrets require them. The names are in
+[the runbook](docs/runbook.md#credentials), and
+[Switches](#switches-for-devvars-only) lists what else that file can hold.
 
 `npm run dev` runs the app in workerd, the same runtime Cloudflare serves it
 with, via the adapter's Vite plugin.
@@ -121,15 +100,9 @@ GitHub Actions validates changes but does not deploy them.
 
 Each non-`main` branch gets a Worker Preview at
 `<branch>.hareware.zsrobinson.com` (slashes become hyphens). Previews have their
-own session secret but share the real Sheet and invocation log with production.
-They run no crons, and without a trigger secret their manual reminder endpoint
-returns 404. Treat saves there as real board edits.
-
-The shared beta hostname is currently redirected by the Cloudflare zone rule
-**HareWare beta off: send beta to production**. That rule, not a git branch,
-controls the redirect. The named beta Preview can still exist behind it; changing
-which branch supplies it is a separate, explicit operation described in
-[AGENTS.md](AGENTS.md).
+own session secret but share the real Sheet and invocation log with production:
+**treat saves there as real board edits.** They run no crons, and their manual
+reminder endpoint returns 404.
 
 `npm run deploy` is an authenticated manual publish command, not the normal
 release pipeline. No local deployment credentials are needed to contribute
@@ -194,8 +167,16 @@ lines for
 Sheet changes name the kind of change and the post id, never a person.
 
 Setting it up: a Google Cloud service account, with the Sheets API enabled on
-its project, shared on the Sheet as **Editor**. Its JSON key goes in
-`GOOGLE_SERVICE_ACCOUNT_KEY` whole, and the Sheet's id in `GOOGLE_SHEET_ID`.
+its project, shared on the Sheet as **Editor**. Its key and the Sheet's id are
+[credentials](docs/runbook.md#credentials).
+
+## Instagram Posts
+
+The controls on `/generate` tweak one template the club has already settled on:
+add options to it rather than new templates. Putting the image creator's byline
+beside the author's was tried, and looks wrong when the two differ much in
+width. Exported graphics keep the brand's colors; HareWare's own interface is
+monochrome.
 
 ## Print Pricing
 
@@ -237,30 +218,23 @@ would announce so far, and every run since.
 Automations are listed in `src/lib/automations/registry.ts`, which is also what
 dispatches them.
 
-### Environment
+A failed 8am run posts to `#carl-bot` naming the reason, once per streak of
+failures. A run fired by hand reports nothing there, because the response
+already carries the error. The runbook covers
+[firing it by hand](docs/runbook.md#running-the-reminder-by-hand) and
+[letting the bot ping](docs/runbook.md#letting-the-bot-ping).
 
-Every value below is optional, and nothing throws when one is missing: a page
-or reminder whose secret is absent says which one and does nothing.
+Channel and role ids, the guild id, the reminder hour, HareWare's own origin and
+the Discord application id and public key are constants in
+`src/lib/automations/config.ts` and `src/lib/services/discord/config.ts`. They
+change about once a year, so a one-line pull request is a cheaper way to change
+them than a store nobody remembers.
 
-Set them as type **Secret** in the dashboard, or use
-`node node_modules/wrangler/bin/wrangler.js versions secret put <NAME>`.
-A dashboard _variable_ is dropped by the next deploy, because wrangler replaces
-variables with the ones in `wrangler.jsonc`.
-Plain `wrangler secret put` refuses unless the latest version happens to be the
-deployed one, which it usually is not.
+The bot posts as itself rather than through channel webhooks. A webhook author
+has no profile to click, needs its own avatar, and turns every channel into a
+URL that is a credential to create, store and rotate.
 
-| Secret                       | What it is                                                              |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| `DISCORD_BOT_TOKEN`          | Sends the reminder, and reads the roles the gated APIs check            |
-| `SESSION_SECRET`             | Signs the session and OAuth-state cookies. `openssl rand -hex 32`       |
-| `DISCORD_CLIENT_SECRET`      | The OAuth client secret, exchanged once per sign-in                     |
-| `GOOGLE_SERVICE_ACCOUNT_KEY` | The service account's whole JSON key file                               |
-| `GOOGLE_SHEET_ID`            | The Sheet's id, from its url. A secret because the repository is public |
-| `REMINDERS_TRIGGER_SECRET`   | Guards `POST /api/automations/run`. Unset, that route answers `404`     |
-| `WORDPRESS_STATS_USER`       | The WordPress account the archive reads Jetpack's view counts as        |
-| `WORDPRESS_STATS_PASSWORD`   | That account's application password, sent as Basic auth                 |
-
-#### Switches, for `.dev.vars` only
+### Switches, for `.dev.vars` only
 
 These exist to exercise the reminder. None belongs in a deployed secret.
 
@@ -274,67 +248,11 @@ These exist to exercise the reminder. None belongs in a deployed secret.
 `REMINDERS_IGNORE_HOUR` does the most damage if it reaches production: the
 Worker would post every hour until somebody removed it.
 
-#### Firing the reminder by hand
+## Setup outside the repo
 
-`POST /api/automations/run` runs the reminder immediately, through the same path
-the cron takes.
-
-```sh
-curl -X POST \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $REMINDERS_TRIGGER_SECRET" \
-  "https://hareware.zsrobinson.com/api/automations/run?dry=1"
-```
-
-The content type is required: the Worker rejects a cross-site `POST` that
-looks like a form submission. `?dry=1` reports what it would post without posting, and
-`?silent=1` posts but notifies nobody. **Use `?dry=1` the first time**: an
-unqualified trigger posts to `#instagram-posting` for real.
-
-#### When a run fails
-
-A failed **cron** run posts to `#carl-bot` naming the reason, once per streak of
-failures. A run fired by hand reports nothing, because the response already
-carries the error.
-
-#### Not variables
-
-Channel and role ids, the guild id, the reminder hour, HareWare's own origin, and
-the Discord application id and public key are constants in
-`src/lib/automations/config.ts` and `src/lib/services/discord/config.ts`. They
-change about once a year, so a one-line pull request is a cheaper way to change
-them than a store nobody remembers.
-
-### Setup outside the repo
-
-1. **Discord roles.** One poster role per weekday and one for the weekend, ids in `SOCIAL_ROLE_IDS`.
-2. **Discord bot.** **View Channel** and **Send Messages** in
-   `#instagram-posting` and `#carl-bot`, and **Mention @everyone, @here, and All
-   Roles** — without it the reminder posts and pings nobody, silently. See
-   [Making the bot able to ping](#making-the-bot-able-to-ping).
-3. **The Sheet.** See [The Sheet](#the-sheet).
-4. **WordPress.** Published articles need no credentials. Jetpack readership
-   needs a WordPress administrator’s application password in the two stats
-   secrets above. Only allow-listed stats reads are passed through the gated API.
-
-## Making the bot able to ping
-
-A role mention can render perfectly and reach nobody — the trap is described in
-[docs/agents/silent-failures.md](docs/agents/silent-failures.md). A role becomes
-pingable in one of two ways:
-
-- mark the role **Mentionable**, which also lets every member ping it, or
-- give the **HareWare** role **Mention @everyone, @here, and All Roles**, which
-  lets the bot ping a role nobody else can.
-
-Use the second, so the poster roles stay unpingable by hand.
-
-That permission is broad, so the narrowing happens in the message. `inert()` in
-`src/lib/services/discord/post-message.ts` strips mention markup from every
-headline before it goes into a message, so the only mention
-that survives is the one we wrote. `allowed_mentions` is set too, but does not
-gate a mention inside a Components V2 text display.
-
-The bot posts as itself rather than through channel webhooks. A webhook author
-has no profile to click, needs its own avatar, and turns every channel into a
-URL that is a credential to create, store and rotate.
+Sign-in needs `SESSION_SECRET` and `DISCORD_CLIENT_SECRET`, and the board pages
+need `DISCORD_BOT_TOKEN`, the two `GOOGLE_` secrets and, for view counts, the two
+`WORDPRESS_STATS_` ones. Every value is optional: a page or reminder whose secret
+is absent says which one and does nothing. [The runbook](docs/runbook.md) says
+where each comes from, how to set it, and what to configure in Discord, Google
+and Cloudflare.

@@ -472,6 +472,23 @@ test("a label is added, changed and removed beside whatever else the tab holds",
   ]);
 });
 
+test("changing a label keeps what the board typed beside it", async () => {
+  const { sheets, tabs } = fakeSheet({
+    Labels: [
+      ["label", "role", "why"],
+      ["Old", "writer", "used until 2019"],
+    ],
+  });
+
+  await changeLabel(sheets, {
+    ...changing,
+    was: writer("Old"),
+    now: writer("Words by"),
+  });
+
+  expect(tabs.Labels![1]).toEqual(["Words by", "writer", "used until 2019"]);
+});
+
 test("a label put back goes where it was", async () => {
   const { sheets, tabs } = labels(["One", "writer"], ["Three", "writer"]);
 
@@ -658,6 +675,26 @@ test("a save on the copy it was based on rewrites that row alone", async () => {
     ["typed by hand", "", "", "", "", ""],
   ]);
 });
+
+test.each(["save", "rename"] as const)(
+  "a %s sent again, its first answer lost, is the same one and no conflict",
+  async (kind) => {
+    const { sheets, tabs } = fakeSheet({
+      Views: [HEADER, ["all", "articles", "1", "{}", "Sam", "T0"]],
+    });
+    const send = (at: string) =>
+      writeViews(
+        sheets,
+        "articles",
+        { kind, id: "all", view: declared("All"), basedOn: "T0" },
+        { starter: null, who: "Riley", at },
+      );
+
+    expect(await send("T1")).toBe("T1");
+    expect(await send("T2")).toBe("T1");
+    expect(tabs.Views![1]!.at(-1)).toBe("T1");
+  },
+);
 
 test("a page whose rows have gone refuses a write based on them", async () => {
   const { sheets } = fakeSheet({ Views: [HEADER] });

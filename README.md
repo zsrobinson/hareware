@@ -158,11 +158,12 @@ header row, so columns can be in any order.
 
 A save says what it changes and what that was. HareWare reads the tab, makes
 that one change, and writes the tab back in one call, keeping every other row
-and any column of the board's own as they were. Where someone else has changed
-the same thing since, the save is refused and the page shows theirs; on
-`Views` it offers to reload or overwrite. Google offers no lock, so if two
-saves both read a tab before either has written it, the second replaces the
-first.
+and any column of the board's own. Cells go back as the text they showed, so a
+formula, date or checkbox typed into a tab becomes plain text at the next save.
+Where someone has changed the same thing since, the save is refused and the
+page shows theirs; on `Views` it offers to reload or overwrite. Google offers
+no lock, so if two saves both read a tab before either has written it, the
+second replaces the first.
 
 Every heading above must be in its tab's first row once, except `note`, which
 HareWare adds after the last column if it is missing. It writes nothing to a

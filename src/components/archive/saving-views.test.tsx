@@ -312,4 +312,8 @@ test("a save is confirmed though a read begun before it is still on its way", as
 
   await screen.findByText("Saved All for everyone");
   slow.open();
+  /* what that read found is older than the save, and must not replace it */
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  expect(openTab()).toBe("All");
+  expect(screen.queryByRole("tab", { name: "All, edited" })).toBeNull();
 });

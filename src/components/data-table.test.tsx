@@ -44,3 +44,40 @@ test("Copy table pastes visible columns in the filtered sort order, guarding eve
     ),
   );
 });
+
+test("a facet's button says its choice, and nothing left to copy cannot be copied", async () => {
+  const user = userEvent.setup();
+  render(
+    <DataTable
+      csv="invented"
+      columns={[
+        { accessorKey: "name", header: "Name" },
+        {
+          accessorKey: "outcome",
+          header: "Outcome",
+          filterFn: (row, id, value: string[]) =>
+            value.includes(row.getValue(id)),
+        },
+      ]}
+      facets={[{ id: "outcome", label: "Outcome" }]}
+      data={[
+        { name: "Ada Example", outcome: "Failed" },
+        { name: "Bo Sample", outcome: "Announced" },
+      ]}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "Outcome" }));
+  await user.click(
+    await screen.findByRole("menuitemcheckbox", { name: "Failed" }),
+  );
+  await user.keyboard("{Escape}");
+  expect(
+    await screen.findByRole("button", { name: "Outcome: Failed" }),
+  ).toBeTruthy();
+
+  await user.type(screen.getByRole("searchbox"), "Nobody at all");
+  for (const name of [/^Copy table/, "Download CSV"])
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name }).disabled,
+    ).toBe(true);
+});

@@ -3,6 +3,11 @@ import { CheckIcon, CopyIcon, XIcon, type LucideIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { Button } from "./ui/button";
 
+/* a page action's label: in the layout's title row its icon stands alone
+   until there is room for the words, so the row stays one line. Its button
+   carries a `title` */
+export const ACTION_LABEL = "in-[#page-actions]:max-lg:sr-only";
+
 type Outcome = "copied" | "failed";
 
 /* what the last copy did, for as long as a glance takes */
@@ -82,6 +87,7 @@ export function CopyTextButton({
   icon: Icon,
   failed,
   iconOnly = false,
+  disabled = false,
 }: {
   /** read on the click, so it is what is on screen then */
   text: () => string;
@@ -92,6 +98,7 @@ export function CopyTextButton({
   /** where to copy it by hand instead */
   failed: string;
   iconOnly?: boolean;
+  disabled?: boolean;
 }) {
   const [result, show] = useOutcome();
   const shown = result === "copied" ? "Copied" : label;
@@ -102,14 +109,9 @@ export function CopyTextButton({
         variant={iconOnly ? "ghost" : "outline"}
         size={iconOnly ? "icon" : "default"}
         className={cn(!iconOnly && "bg-background")}
+        disabled={disabled}
         aria-label={iconOnly ? label : undefined}
-        title={
-          result === "failed"
-            ? `Couldn't copy. ${failed}`
-            : iconOnly
-              ? shown
-              : undefined
-        }
+        title={result === "failed" ? `Couldn't copy. ${failed}` : shown}
         onClick={() => {
           navigator.clipboard
             .writeText(text())
@@ -129,7 +131,9 @@ export function CopyTextButton({
         )}
         {/* both words in one cell, the other hidden, so the width holds */}
         {!iconOnly && (
-          <span className="grid *:col-start-1 *:row-start-1">
+          <span
+            className={cn("grid *:col-start-1 *:row-start-1", ACTION_LABEL)}
+          >
             {[label, "Copied"].map((word) => (
               <span key={word} className={cn(word !== shown && "invisible")}>
                 {word}

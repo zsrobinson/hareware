@@ -1186,7 +1186,13 @@ function FilterBar({
         {/* the view's own controls, set apart from the filters */}
         <div
           ref={toolbarSlot}
-          className="flex items-center gap-2 border-l pl-2 empty:hidden @max-2xl:pl-1.5"
+          /* where the row wraps (a custom range's two dates, a tablet) it may
+             start a line, with nothing to divide */
+          className={cn(
+            "flex items-center gap-2 empty:hidden",
+            !range &&
+              "border-l pl-2 @max-2xl:pl-1.5 @max-[38rem]:border-l-0 @max-[38rem]:pl-0",
+          )}
         />
       </section>
     </div>
@@ -1283,7 +1289,7 @@ function MultiSelect({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={label}
+        aria-label={`${label}: ${summary}`}
         aria-description={edited ? "changed from the saved view" : undefined}
         render={
           <Button

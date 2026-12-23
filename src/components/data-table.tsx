@@ -27,7 +27,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { CopyTextButton } from "~/components/copy-button";
+import { ACTION_LABEL, CopyTextButton } from "~/components/copy-button";
 import { toCsv, toTsv } from "~/lib/csv";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
@@ -305,15 +305,17 @@ export function DataTable<T>({
           what="the table, to paste into a sheet"
           icon={ClipboardCopyIcon}
           failed="Download the CSV instead."
+          disabled={shownRows === 0}
         />
         <Button
           variant="outline"
           className="bg-background"
+          title="Download CSV"
           onClick={exportCsv}
           disabled={shownRows === 0}
         >
           <DownloadIcon />
-          Download CSV
+          <span className={ACTION_LABEL}>Download CSV</span>
         </Button>
       </>
     ) : null,
@@ -331,11 +333,19 @@ export function DataTable<T>({
             .filter((value): value is string => typeof value === "string")
             .sort();
           const chosen = new Set((column.getFilterValue() as string[]) ?? []);
+          const summary =
+            chosen.size === 0
+              ? null
+              : chosen.size === 1
+                ? [...chosen][0]
+                : `${chosen.size} selected`;
 
           return [
             <DropdownMenu key={facet.id}>
               <DropdownMenuTrigger
-                aria-label={facet.label}
+                aria-label={
+                  summary ? `${facet.label}: ${summary}` : facet.label
+                }
                 render={
                   <Button
                     variant="outline"
@@ -343,11 +353,7 @@ export function DataTable<T>({
                   />
                 }
               >
-                {chosen.size === 0
-                  ? facet.label
-                  : chosen.size === 1
-                    ? [...chosen][0]
-                    : `${chosen.size} selected`}
+                {summary ?? facet.label}
                 <ChevronDownIcon className="text-muted-foreground" />
               </DropdownMenuTrigger>
               <DropdownMenuContent>

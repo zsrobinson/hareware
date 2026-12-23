@@ -55,7 +55,9 @@ export async function runAutomations(
   const asked = AUTOMATIONS.filter((a) => which.has(a.id));
 
   /* all run even if one throws */
-  const results = await Promise.allSettled(asked.map((a) => a.run(env, at)));
+  const results = await Promise.allSettled(
+    asked.map((a) => a.run(env, at, source === "cron")),
+  );
 
   const report: Record<string, string> = {};
   for (const a of AUTOMATIONS) {

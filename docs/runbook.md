@@ -75,6 +75,16 @@ revoked or the Worker is stopped, no message comes. If mornings go quiet for
 longer than the club does, look at `/reminder`; "Could not check your access"
 there means the token itself, and the Worker's Logs have the rest.
 
+The **Reminder check** workflow on GitHub looks from outside: at 9:17 each
+morning it asks `/api/health`, and opens an issue if the reminder did not run or
+failed. Watch the repository to be emailed about it. GitHub turns scheduled
+workflows off after 60 days without activity in a public repository; turn it
+back on under Actions → Reminder check → Enable workflow.
+
+**A missed morning is not made up.** The next run covers its own day only. Look
+in `#instagram-posting` first; if the reminder is not there,
+[run it by hand](#running-the-reminder-by-hand) before the next 8am.
+
 [Silent failures](agents/silent-failures.md) lists the ways these systems report
 success without doing the thing. Read it before fixing any of them.
 

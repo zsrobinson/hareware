@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { readWordPress, Throttled } from "./request";
+import { jsonOf, readWordPress, Throttled } from "./request";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -136,4 +136,48 @@ test("a read takes the request the page already sent, rather than its own", asyn
   expect(fetch).not.toHaveBeenCalled();
   expect("value" in result && result.value.status).toBe(200);
   globalThis.__early = undefined;
+});
+
+/* the reminder reads through here with nobody watching */
+test("a WordPress that never answers is given up on, not waited for", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (_: string, init?: RequestInit) =>
+        new Promise<Response>((_answer, fail) => {
+          const signal = init?.signal;
+          signal?.addEventListener("abort", () => fail(signal.reason as Error));
+        }),
+    ),
+  );
+
+  const result = await settle(() =>
+    readWordPress("https://x.test/a", "a read"),
+  );
+
+  expect("error" in result && String(result.error)).toContain(
+    "no answer in 15",
+  );
+});
+
+test("a body that stalls is given up on too, and is not called bad JSON", async () => {
+  vi.stubGlobal("fetch", async (_: string, init?: RequestInit) => {
+    const signal = init?.signal;
+    return new Response(
+      new ReadableStream({
+        start(body) {
+          signal?.addEventListener("abort", () => body.error(signal.reason));
+        },
+      }),
+    );
+  });
+
+  const result = await settle(async () =>
+    jsonOf(await readWordPress("https://x.test/a", "a read"), "a read"),
+  );
+
+  expect("error" in result && result.error).toBeInstanceOf(Throttled);
+  expect("error" in result && String(result.error)).toContain(
+    "no answer in 15",
+  );
 });

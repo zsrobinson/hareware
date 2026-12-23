@@ -1,4 +1,5 @@
 import { clearSessionCookie, createSessionCookie } from "./session";
+import type { fetchWithin } from "./fetch-within";
 import { requestCookie } from "./request-cookie";
 import { seal, unseal } from "./sealed-value";
 import { returnToOf, safeReturnTo } from "./return-to";
@@ -19,7 +20,7 @@ export type DiscordOAuth = {
   getCurrentUser(accessToken: string): Promise<{ id: string }>;
 };
 
-export function createDiscordOAuth(fetcher: typeof fetch): DiscordOAuth {
+export function createDiscordOAuth(fetcher: typeof fetchWithin): DiscordOAuth {
   return {
     async exchangeCode({ code, redirectUri, clientId, clientSecret }) {
       const response = await fetcher(

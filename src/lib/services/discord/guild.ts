@@ -1,5 +1,6 @@
 /* the guild's members over REST: one with their roles, or the whole list. */
 
+import { fetchWithin } from "~/lib/fetch-within";
 import { sendPatiently } from "~/lib/rate-limit";
 import { GUILD_ID } from "./config";
 
@@ -42,7 +43,7 @@ export async function lookupMember(
   try {
     const response = await sendPatiently(
       () =>
-        fetch(
+        fetchWithin(
           `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${userId}`,
           { headers: { authorization: `Bot ${token}` } },
         ),

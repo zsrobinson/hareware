@@ -216,6 +216,21 @@ test("a filter's button says what it is set to, not only what it filters", async
   ).toBeTruthy();
 });
 
+test("a section WordPress no longer has is still named by its filter, and can be taken off", async () => {
+  window.history.replaceState(null, "", "/articles?sections=Rabbithole");
+  const user = userEvent.setup();
+  render(<ArticlesPage />);
+  await user.click(
+    await screen.findByRole("button", { name: "Sections: Rabbithole" }),
+  );
+  const gone = await screen.findByRole("menuitemcheckbox", {
+    name: "Rabbithole",
+  });
+  expect(gone.getAttribute("aria-checked")).toBe("true");
+  await user.click(gone);
+  await screen.findByText(/^3 articles/);
+});
+
 test("a chart of one series names its count for what it is", async () => {
   window.history.replaceState(null, "", "/articles?view=sections");
   const user = userEvent.setup();

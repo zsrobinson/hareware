@@ -315,7 +315,7 @@ export function FilterBar({
       all="All sections"
       className={fill}
       edited={differs("sections")}
-      options={archive.sections.map((section) => ({
+      options={[...archive.sections, ...gone].map((section) => ({
         value: section,
         label: section,
         icon: <SectionDot section={section} />,
@@ -334,6 +334,9 @@ export function FilterBar({
         value: role,
         label: ROLE_NAMES[role],
       }))}
+  /* a link or a saved view may name a section WordPress has since renamed or
+     dropped: still listed while it is chosen, so it can be seen and unticked */
+  const gone = state.sections.filter((s) => !archive.sections.includes(s));
       selected={state.roles}
       onChange={(roles) => setState({ ...state, roles: roles as Role[] })}
     />

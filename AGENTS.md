@@ -93,7 +93,8 @@ live in. `adminNav` in `~/lib/nav` is the list of the board's tools.
 `nav.test.ts` holds it together: every admin page is
 prerendered and reads nothing on the server, and every API that touches the
 Sheet or the log is gated, except Discord's signed interactions endpoint, which
-hands nothing back.
+hands nothing back, and `/api/health`, which is public and says only when the
+reminder last ran and how it ended.
 
 **Nothing heavy runs in the Worker.** WordPress is read and parsed in the
 browser (its REST API answers any origin), Mixam's prices are asked there

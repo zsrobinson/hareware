@@ -174,7 +174,8 @@ curl -X POST \
 ```
 
 `?dry=1` says what it would post and posts nothing. `?silent=1` posts and pings
-nobody. **With neither, it posts to `#instagram-posting` and pings that day's
+nobody. Each counts whatever its value, so `?dry=0` is a dry run too, and an
+option it does not know is refused. **With neither, it posts to `#instagram-posting` and pings that day's
 poster.** A run by hand that fails says so in its answer and not in
 `#carl-bot`.
 

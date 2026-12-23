@@ -16,6 +16,8 @@ function matches(given: string, expected: string) {
   return difference === 0;
 }
 
+const OPTIONS = new Set(["only", "dry", "silent"]);
+
 /*
   Fires the automations by hand: a bearer secret from a terminal, or an
   @Editorial Board session. The secret goes in the header because Cloudflare
@@ -40,20 +42,33 @@ export const POST = async (request: Request): Promise<Response> => {
 
   const query = new URL(request.url).searchParams;
 
+  /* a misspelt or misplaced "dry" would otherwise post for real */
+  const unknown = [...query.keys()].find((key) => !OPTIONS.has(key));
+  if (unknown !== undefined) {
+    return new Response(`unknown option: ${unknown}`, { status: 400 });
+  }
+  if (await request.text()) {
+    return new Response("options go in the address, not the body", {
+      status: 400,
+    });
+  }
+
   /* `?only=<id>` fires one; all by default */
   const only = query.get("only");
-  if (only && !automation(only)) {
+  if (only !== null && !automation(only)) {
     return new Response(`unknown automation: ${only}`, { status: 400 });
   }
 
-  const which: Which = only ? new Set([automation(only)!.id]) : ALL;
+  const which: Which = only === null ? ALL : new Set([automation(only)!.id]);
 
-  /* `?dry=1` posts nothing and `?silent=1` pings nobody, for this request only
-     (docs/agents/silent-failures.md) */
+  /* `?dry` posts nothing and `?silent` pings nobody, for this request only
+     (docs/agents/silent-failures.md). Naming one is asking for it, whatever its
+     value, `0` included: a ping cannot be taken back, and leaving it out is how
+     to post for real */
   const options: Env = {
     ...env,
-    ...(query.get("dry") ? { REMINDERS_DRY_RUN: "1" } : {}),
-    ...(query.get("silent") ? { REMINDERS_NO_PING: "1" } : {}),
+    ...(query.has("dry") ? { REMINDERS_DRY_RUN: "1" } : {}),
+    ...(query.has("silent") ? { REMINDERS_NO_PING: "1" } : {}),
   };
 
   const report = await runAutomations(

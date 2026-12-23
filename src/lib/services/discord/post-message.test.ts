@@ -196,6 +196,15 @@ test("leaves an ordinary headline exactly as written", () => {
   expect(inert(headline)).toBe(headline);
 });
 
+test("a headline's own asterisks and the like are shown, not read as markdown", () => {
+  expect(inert("Oh sh*t, f**k it")).toBe("Oh sh\\*t, f\\*\\*k it");
+  expect(inert("_a_ ~~b~~ ||c|| `d`")).toBe(
+    "\\_a\\_ \\~\\~b\\~\\~ \\|\\|c\\|\\| \\`d\\`",
+  );
+  /* a title ending in one would otherwise escape the bold's own asterisks */
+  expect(inert("C:\\")).toBe("C:\\\\");
+});
+
 test("changes only what the parser sees, not what a reader sees", () => {
   // the break is a zero-width space, so the line still reads the same
   expect(inert("@everyone").replace(/\u200b/g, "")).toBe("@everyone");

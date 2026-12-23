@@ -1,5 +1,5 @@
 import { fetchWithin } from "~/lib/fetch-within";
-import { FRESH, PASS_THROUGH, WORDPRESS_API } from "./urls";
+import { FRESH, PASS_THROUGH, pastCache, WORDPRESS_API } from "./urls";
 
 /*
   WordPress's REST API, passed through from HareWare's own origin, for the
@@ -46,9 +46,8 @@ const unanswered = (why: string) =>
 
 /**
  * WordPress's answer to a GET of `/api/wordpress/<collection>?<query>`.
- * `fresh=1` asks past every cache, for Refresh: WordPress's cache ignores a
- * request's no-cache headers, so a key it has never seen makes it answer from
- * its server, and the answer is kept nowhere (checked 2026-11-08)
+ * `fresh=1` asks past every cache, for Refresh, and the answer is kept nowhere
+ * (checked 2026-11-08)
  */
 export async function passThrough(url: URL): Promise<Response> {
   const collection = url.pathname.slice(PASS_THROUGH.length);
@@ -63,12 +62,12 @@ export async function passThrough(url: URL): Promise<Response> {
       return new Response(`not a query HareWare passes: ${key}`, {
         status: 400,
       });
-  if (fresh) query.set("_fresh", String(Date.now()));
+  const address = `${WORDPRESS_API}${collection}?${query}`;
 
   let upstream: Response;
   try {
     upstream = await fetchWithin(
-      `${WORDPRESS_API}${collection}?${query}`,
+      fresh ? pastCache(address) : address,
       {
         headers: { accept: "application/json", "accept-encoding": "br, gzip" },
       },

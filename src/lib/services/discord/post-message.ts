@@ -56,16 +56,26 @@ const MASKED_LINK = /\]\(/g;
 /** user, role or channel references */
 const REFERENCE = /<(@[!&]?|#)(\d+)>/g;
 
+/**
+ * what makes bold, italics, underline, strikethrough, spoilers and code, and
+ * the backslash that escapes them. Headings, quotes and lists need the start of
+ * a line, where no remote text is put
+ */
+const MARKDOWN = /[\\*_~|`]/g;
+
 /** a zero-width space: breaks the markup without changing how it looks */
 const BREAK = "\u200b";
 
 /**
- * Remote text, unable to mention anybody or carry a masked link. Required:
+ * Remote text for a text display, shown as it is written: unable to mention
+ * anybody, carry a masked link or format itself. Not for a button's label, which
+ * is not markdown and would show the backslashes. Required:
  * `allowed_mentions` does not gate mentions in a V2 text display
  * (docs/agents/silent-failures.md).
  */
 export function inert(value: string) {
   return value
+    .replace(MARKDOWN, "\\$&")
     .replace(BROADCAST, `@${BREAK}$1`)
     .replace(REFERENCE, `<${BREAK}$1$2>`)
     .replace(MASKED_LINK, `](${BREAK}`);

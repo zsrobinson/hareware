@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dayBefore, easternInstant, easternNow } from "./eastern";
+import { dayAfter, dayBefore, easternInstant, easternNow } from "./eastern";
 
 describe("easternNow", () => {
   test("resolves the eastern day, hour and weekday from a utc instant", () => {
@@ -82,7 +82,9 @@ describe("easternInstant", () => {
   });
 });
 
-test("the day before crosses months and years", () => {
+test("the days either side cross months and years", () => {
   expect(dayBefore("2026-03-01")).toBe("2026-02-28");
   expect(dayBefore("2027-01-01")).toBe("2026-12-31");
+  expect(dayAfter("2026-02-28")).toBe("2026-03-01");
+  expect(dayAfter("2026-12-31")).toBe("2027-01-01");
 });

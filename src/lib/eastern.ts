@@ -37,13 +37,21 @@ export function easternNow(now: Date): EasternNow {
 }
 
 /** the day before a `YYYY-MM-DD` */
-export function dayBefore(date: string): string {
+export const dayBefore = (date: string) => daysFrom(date, -1);
+
+/**
+ * the day after a `YYYY-MM-DD`: not 24 hours on, which skips a day late on the
+ * night before the clocks go forward
+ */
+export const dayAfter = (date: string) => daysFrom(date, 1);
+
+function daysFrom(date: string, days: number): string {
   const [year, month, day] = date.split("-").map(Number) as [
     number,
     number,
     number,
   ];
-  return new Date(Date.UTC(year, month - 1, day - 1))
+  return new Date(Date.UTC(year, month - 1, day + days))
     .toISOString()
     .slice(0, 10);
 }

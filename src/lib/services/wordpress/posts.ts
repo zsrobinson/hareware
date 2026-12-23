@@ -84,7 +84,10 @@ async function everyPage(
  * posts published strictly after `instant`, without their bodies. Throws when
  * WordPress cannot be read, so a failure never looks like a quiet day
  */
-export async function postsPublishedAfter(instant: Date): Promise<Post[]> {
+export async function postsPublishedAfter(
+  instant: Date,
+  read: ReadOptions = {},
+): Promise<Post[]> {
   /* `after` is compared against the site's local `date`, whatever offset it is
      given, so ask for a day early and compare `date_gmt` here */
   const early = new Date(instant.getTime() - 24 * 60 * 60 * 1000);
@@ -96,6 +99,7 @@ export async function postsPublishedAfter(instant: Date): Promise<Post[]> {
       order: "asc",
     },
     "recent posts",
+    read,
   );
 
   return rows.filter((post) => {

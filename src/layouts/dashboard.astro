@@ -198,6 +198,29 @@ const pathname = pagePath(Astro.url.pathname);
     <Toaster client:load />
 
     <script>
+      import { navigate } from "astro:transitions/client";
+
+      /* ClientRouter passes over a Back to an entry without state, which it
+         takes for one of the page on screen. A phone's panel leaves entries
+         like that (see useOpenRow), so coming back to one from another page
+         changed the address and nothing else */
+      const KEY = "__hwStatelessBack";
+
+      if (!(KEY in window)) {
+        Object.assign(window, { [KEY]: true });
+
+        let shown = location.pathname;
+        document.addEventListener("astro:after-swap", () => {
+          shown = location.pathname;
+        });
+        window.addEventListener("popstate", (event) => {
+          if (event.state === null && location.pathname !== shown)
+            void navigate(location.href, { history: "replace" });
+        });
+      }
+    </script>
+
+    <script>
       /* on document to survive ClientRouter's swaps; the flag stops a
          re-executed module binding it twice */
       const KEY = "__hwSidebarToggle";

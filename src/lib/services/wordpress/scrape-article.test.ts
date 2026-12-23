@@ -34,13 +34,16 @@ test("scrubs WordPress markup before returning an article", async () => {
   expect(JSON.stringify(article)).not.toContain("alert(");
 });
 
-const read = (html: string) => {
-  const { author, imageCredits, body } = fromPost({
+const post = (html: string) =>
+  fromPost({
     title: { rendered: "Invented" },
     content: { rendered: html },
     date: "2026-09-05T12:00:00",
     link: "https://theumdhare.com/2026/09/05/invented/",
   });
+
+const read = (html: string) => {
+  const { author, imageCredits, body } = post(html);
   return { author, imageCredits, text: body.map((el) => el.textContent) };
 };
 
@@ -135,4 +138,27 @@ test("a space in italics still separates two words", () => {
     read("<p><strong>Senior:</strong><em> </em>Bad Back</p><p><em> </em></p>")
       .text,
   ).toEqual(["Senior: Bad Back"]);
+});
+
+test("small headings, verse, tables and bare quotes are part of the article", () => {
+  expect(
+    read(
+      "<p>One.</p><h4>Heading</h4><pre>Verse</pre><figure><table><tr><td>Cell</td></tr></table></figure><blockquote>Quote</blockquote><blockquote><p>Two.</p></blockquote>",
+    ).text,
+  ).toEqual(["One.", "Heading", "Verse", "Cell", "Quote", "Two."]);
+});
+
+test("a list inside a list is read once", () => {
+  expect(
+    read("<ul><li>one<ul><li>two</li></ul></li><li><p>three</p></li></ul>")
+      .text,
+  ).toEqual(["onetwothree"]);
+});
+
+test("names what holds text the article's own blocks do not", () => {
+  const { body, leftOut } = post(
+    `<div><time>December 1, 2026</time></div><p>Body.</p><figure><img src="a.png"><figcaption>A caption</figcaption></figure><blockquote><p>Quote.</p><cite>Bo Sample</cite></blockquote>`,
+  );
+  expect(body).toHaveLength(2);
+  expect(leftOut).toEqual(["figcaption", "cite"]);
 });

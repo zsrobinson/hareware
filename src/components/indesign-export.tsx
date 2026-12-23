@@ -60,7 +60,8 @@ export function InDesignExport() {
 }
 
 function Fields({ article }: { article: Article }) {
-  const { title, author, image, imageCredits, section, date, body } = article;
+  const { title, author, image, imageCredits, section, date, body, leftOut } =
+    article;
   const { output, unprocessed } = getTaggedText(body);
   const name = slugify(title);
 
@@ -152,6 +153,12 @@ function Fields({ article }: { article: Article }) {
           Some formatting won't carry over (
           {[...unprocessed].map((tag) => tag.toLowerCase()).join(", ")}); check
           those parts by hand.
+        </FieldNote>
+      )}
+      {leftOut.length > 0 && (
+        <FieldNote>
+          Some text isn't in the file ({leftOut.join(", ")}); add those parts by
+          hand.
         </FieldNote>
       )}
     </FieldRows>

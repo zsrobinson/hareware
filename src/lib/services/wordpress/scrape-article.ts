@@ -93,6 +93,9 @@ function readCredits(paragraphs: Element[]) {
   };
 }
 
+/* what an article's text is set in; one inside another is part of it */
+const BLOCKS = "p, h1, h2, h3, h4, h5, h6, ol, ul, dl, pre, table";
+
 /** the pieces that live inside .entry-content */
 function readEntryContent(document: Document) {
   // linkedom splits text at entity boundaries (`a&nbsp;b` becomes three text
@@ -112,10 +115,14 @@ function readEntryContent(document: Document) {
   );
 
   const elements = [
-    ...document.querySelectorAll(
-      ".entry-content p, .entry-content h2, .entry-content h3, .entry-content ol, .entry-content ul",
-    ),
-  ].filter((el) => el.innerHTML.trim() !== "");
+    ...document.querySelectorAll(`.entry-content :is(${BLOCKS}, blockquote)`),
+  ].filter(
+    (el) =>
+      el.innerHTML.trim() !== "" &&
+      !el.parentElement?.closest(BLOCKS) &&
+      /* a quote is its paragraphs, unless its text is in none */
+      !(el.matches("blockquote") && el.querySelector(BLOCKS)),
+  );
 
   /* the credits sit in the body as ordinary paragraphs, so the pass that reads
      them out is the one that takes them off, whether or not they name anyone */
@@ -123,10 +130,26 @@ function readEntryContent(document: Document) {
     (el) => el !== byline?.el && el !== imageCredit?.el,
   );
 
+  /* text in none of them, by what holds it: a caption, a quote's source. The
+     date WordPress prints above an article is not the article's */
+  const leftOut = new Set(
+    [...document.querySelectorAll(".entry-content, .entry-content *")]
+      .filter(
+        (el) =>
+          !elements.some((block) => block.contains(el)) &&
+          !el.closest("time") &&
+          [...el.childNodes].some(
+            (node) => node.nodeName === "#text" && node.nodeValue?.trim(),
+          ),
+      )
+      .map((el) => el.tagName.toLowerCase()),
+  );
+
   return {
     author: byline?.name || undefined,
     imageCredits: imageCredit?.name || undefined,
     body,
+    leftOut: [...leftOut],
   };
 }
 

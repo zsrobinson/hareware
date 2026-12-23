@@ -9,14 +9,16 @@ export function parseDocument(html: string): Document {
 }
 
 /**
- * an element's text, with a space where a line or a block inside it ends:
+ * an element's text, with a space at each line break and around each block:
  * `textContent` joins the words either side
  */
 export function textOf(el: Element): string {
   const copy = el.cloneNode(true) as Element;
-  for (const end of copy.querySelectorAll(
+  for (const edge of copy.querySelectorAll(
     "br, p, h1, h2, h3, h4, h5, h6, li, dt, dd, pre, blockquote, th, td",
-  ))
-    end.after(" ");
+  )) {
+    edge.before(" ");
+    edge.after(" ");
+  }
   return copy.textContent;
 }

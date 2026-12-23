@@ -32,7 +32,6 @@ import {
   totalName,
 } from "./chart-plot";
 
-/** the chart's numbers, which every chart carries: the light-mode hues are not all 3:1 */
 /** a column of the numbers table, and of its CSV */
 type NumberColumn = {
   label: string;

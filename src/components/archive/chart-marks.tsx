@@ -20,7 +20,6 @@ import { percentText } from "./chart-slice";
 import { signed } from "./compare";
 import { difference, type Plot, totalName } from "./chart-plot";
 
-/** a series' mark in a legend or a card: a square, or a stroke for lines */
 /* Other's edge: the next role's tone, round the mark */
 const EDGE = "var(--role-2)";
 export const edge = (plot: Plot, category: string, series: string) =>
@@ -28,6 +27,7 @@ export const edge = (plot: Plot, category: string, series: string) =>
     ? { stroke: EDGE, strokeWidth: 1, "data-edged": "" }
     : {};
 
+/** a series' mark in a legend or a card: a square, or a stroke for lines */
 export function Swatch({
   lines,
   dashed = false,

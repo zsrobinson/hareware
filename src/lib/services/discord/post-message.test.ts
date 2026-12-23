@@ -209,3 +209,72 @@ test("a headline cannot become a clickable link", () => {
   expect(out).not.toContain("](https");
   expect(out).toContain("Read the story");
 });
+
+/* a Discord that answers each try in turn, its last answer from then on; the
+   waits between tries are skipped */
+async function postTo(...answers: (() => Promise<Response>)[]) {
+  vi.useFakeTimers();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  let tries = 0;
+  const fetchMock = vi.fn((_input: string | URL, _init?: RequestInit) =>
+    answers[Math.min(tries++, answers.length - 1)]!(),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const outcome = postMessage(TOKEN, CHANNEL, { blocks: [text("hi")] }).then(
+    () => "posted",
+    (error: Error) => error.message,
+  );
+  await vi.runAllTimersAsync();
+  vi.useRealTimers();
+  return {
+    outcome: await outcome,
+    bodies: fetchMock.mock.calls.map(
+      ([, init]) => JSON.parse(init!.body as string) as Record<string, unknown>,
+    ),
+  };
+}
+const answer = (status: number) => async () => new Response("{}", { status });
+const lost = async () => {
+  throw new Error("no answer in 15 seconds");
+};
+
+/* the first try may have posted and lost its answer; Discord returns that
+   message to a second with the same enforced nonce rather than ping again */
+test.each([
+  ["down", answer(502)],
+  ["silent", lost],
+  ["busy", answer(429)],
+])("a %s Discord is asked again, as the same message", async (_, first) => {
+  const { outcome, bodies } = await postTo(first, answer(200));
+
+  expect(outcome).toBe("posted");
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0]).toMatchObject({ enforce_nonce: true });
+  expect(bodies[0]!.nonce).toMatch(/^.{16,25}$/);
+  expect(bodies[1]).toEqual(bodies[0]);
+});
+
+test("two posts are two messages, however alike", async () => {
+  const fetchMock = mockDiscord();
+  await postMessage(TOKEN, CHANNEL, { blocks: [text("hi")] });
+  await postMessage(TOKEN, CHANNEL, { blocks: [text("hi")] });
+
+  const [one, two] = fetchMock.mock.calls.map(
+    ([, init]) => JSON.parse(init!.body as string) as { nonce: string },
+  );
+  expect(one!.nonce).not.toBe(two!.nonce);
+});
+
+test("a message Discord refuses is not sent again", async () => {
+  const { outcome, bodies } = await postTo(answer(401));
+
+  expect(outcome).toContain("discord returned 401");
+  expect(bodies).toHaveLength(1);
+});
+
+test("a Discord that stays down is a failure, soon enough for its nonce", async () => {
+  const { outcome, bodies } = await postTo(answer(503));
+
+  expect(outcome).toContain("discord returned 503");
+  expect(bodies).toHaveLength(3);
+});

@@ -1,3 +1,4 @@
+import { fetchWithin } from "~/lib/fetch-within";
 import { WORDPRESS_API } from "./urls";
 
 /*
@@ -16,8 +17,8 @@ import { WORDPRESS_API } from "./urls";
   size, but no period HareWare counts in fits inside a year. Counting began in
   January 2023: every month before it is empty.
 
-  src/worker.ts answers /api/stats/ ahead of Astro, through ~/lib/stats-api,
-  which asks the gate first. The body is streamed through unread.
+  ~/server/forward answers /api/stats/ through ~/lib/stats-api, which asks the
+  gate first. The body is streamed through unread.
 */
 
 const SITE = 212871363;
@@ -64,7 +65,7 @@ export async function passStats(
 
   let upstream: Response;
   try {
-    upstream = await fetch(`${STATS}${resource}?${url.searchParams}`, {
+    upstream = await fetchWithin(`${STATS}${resource}?${url.searchParams}`, {
       headers: {
         authorization: `Basic ${btoa(`${credentials.user}:${credentials.password}`)}`,
         accept: "application/json",

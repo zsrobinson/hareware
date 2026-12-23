@@ -16,6 +16,7 @@
 */
 
 import { takeEarly } from "~/lib/early-requests";
+import { fetchWithin } from "~/lib/fetch-within";
 import { errorMessage } from "~/lib/utils";
 import { viaHareWare } from "./urls";
 
@@ -63,7 +64,7 @@ export async function readWordPress(
     let response: Response | undefined;
     let failure: unknown;
     try {
-      response = await fetch(url);
+      response = await fetchWithin(url);
     } catch (thrown) {
       failure = thrown;
     }

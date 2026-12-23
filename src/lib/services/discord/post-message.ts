@@ -3,9 +3,11 @@
   no `content` or `embeds`, only components.
 */
 
+import { fetchWithin } from "~/lib/fetch-within";
+import { sendPatiently } from "~/lib/rate-limit";
+import { errorMessage } from "~/lib/utils";
 import { ROLE_NAMES } from "./config";
-
-const IS_COMPONENTS_V2 = 1 << 15;
+import { IS_COMPONENTS_V2 } from "./message";
 
 /** Discord's component types */
 const TEXT_DISPLAY = 10;
@@ -114,6 +116,18 @@ function render(block: Block) {
   }
 }
 
+/* before each retry; together well inside the few minutes Discord remembers a
+   nonce for */
+const RETRY_WAITS_MS = [5_000, 20_000];
+
+const sleep = (ms: number) => new Promise((wake) => setTimeout(wake, ms));
+
+/**
+ * Posts once, retrying when Discord is busy, down or silent. A post whose
+ * answer was lost may still have been made, and it pinged people, so every try
+ * carries the same enforced nonce: Discord then returns the message it already
+ * has instead of making another.
+ */
 export async function postMessage(
   token: string,
   channelId: string,
@@ -133,6 +147,9 @@ export async function postMessage(
       parse: [] as string[],
       roles: options.silent ? [] : (message.mentionRoleIds ?? []),
     },
+    /* at most 25 characters */
+    nonce: crypto.randomUUID().replaceAll("-", "").slice(0, 25),
+    enforce_nonce: true,
   };
 
   if (options.dryRun) {
@@ -140,21 +157,32 @@ export async function postMessage(
     return;
   }
 
-  const response = await fetch(
-    `https://discord.com/api/v10/channels/${channel}/messages`,
-    {
+  const send = () =>
+    fetchWithin(`https://discord.com/api/v10/channels/${channel}/messages`, {
       method: "POST",
       headers: {
         authorization: `Bot ${token}`,
         "content-type": "application/json",
       },
       body: JSON.stringify(body),
-    },
-  );
+    });
 
-  if (!response.ok) {
-    throw new DiscordPostError(
-      `discord returned ${response.status}: ${await response.text()}`,
-    );
+  for (let attempt = 0; ; attempt++) {
+    let response: Response | undefined;
+    let failure: string;
+    try {
+      response = await sendPatiently(send, "discord post");
+      if (response.ok) return;
+      failure = `discord returned ${response.status}: ${await response.text()}`;
+    } catch (thrown) {
+      failure = `could not reach discord: ${errorMessage(thrown)}`;
+    }
+
+    /* Discord read a refused message, and would refuse it again */
+    const refused = response !== undefined && response.status < 500;
+    const wait = refused ? undefined : RETRY_WAITS_MS[attempt];
+    if (wait === undefined) throw new DiscordPostError(failure);
+    console.warn(`[discord] ${failure}; trying again`);
+    await sleep(wait);
   }
 }

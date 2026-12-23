@@ -95,7 +95,9 @@ const EVERY_COLUMN: ColumnDef<PersonRow, unknown>[] = [
           : null;
       return (
         <RowOpener rowKey={row.original.name}>
-          <span className="font-medium">{row.original.name}</span>
+          <span className="font-medium max-md:whitespace-normal">
+            {row.original.name}
+          </span>
           {row.original.bylines.length > 0 && (
             <span className="text-muted-foreground block text-xs">
               as {row.original.bylines.join(", ")}

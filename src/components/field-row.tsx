@@ -69,7 +69,8 @@ export function FieldRow({
       className={cn(
         "grid grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5",
         COLUMNS[width][action ? "action" : "plain"],
-        top ? "items-start" : "items-center",
+        /* stacked on a phone, the label's line is its own whatever is under it */
+        top ? "items-center sm:items-start" : "items-center",
       )}
     >
       <span

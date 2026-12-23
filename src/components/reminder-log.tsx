@@ -70,7 +70,7 @@ export function ReminderLog({
       cell: ({ row }) => {
         const { day, time } = when(row.original.at);
         return (
-          <span className="text-muted-foreground whitespace-normal">
+          <span className="text-muted-foreground whitespace-normal lg:whitespace-nowrap">
             <span className="whitespace-nowrap">{day},</span>{" "}
             <span className="whitespace-nowrap">{time}</span>
           </span>

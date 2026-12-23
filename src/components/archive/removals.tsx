@@ -3,11 +3,6 @@
   took away: "Removed “By:”  [Undo]", for eight seconds, longer while the
   pointer or the keyboard is on it. Undo writes the old rows back, as the
   toast's Undo did; only where it is offered has moved.
-
-  Writes from one list go one at a time, and each is worked out when it is
-  sent, from the list as it then stands less everything removed and not
-  undone. Labels are saved as a whole tab, so an edit worked out earlier would
-  put back a label that a second removal took away meanwhile.
 */
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -18,29 +13,27 @@ import {
   useRef,
   useState,
 } from "react";
-import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import type { Edit } from "~/lib/credits/edits";
 import { cn } from "~/lib/utils";
-import { SHEET_KEY } from "./archive-data";
-import { afterFailure, send } from "./use-edit";
+import { save, tellFailure } from "./write-sheet";
 
 const UNDO_MS = 8000;
 
-type Removal<T> = {
+type Removal = {
   /** what the row says once removed, and what is announced: "Removed “By:”" */
   done: string;
   /** announced when Undo has put it back */
   restored: string;
   /** names Undo for what it puts back: "Undo removing By:" */
   undoLabel: string;
-  /** the edit, from the rest of the list as it stands when it is sent */
-  edit: (rest: T[]) => Edit;
+  /** the edit, made when its turn to be sent comes */
+  edit: () => Edit;
   /** the edit that puts it back, likewise */
-  undo: (rest: T[]) => Edit;
+  undo: () => Edit;
 };
 
-type Pending<T> = Removal<T> & {
+type Pending<T> = Removal & {
   key: string;
   item: T;
   /** where it was in the list, so it stays there once the list has lost it */
@@ -57,30 +50,12 @@ export function useRemovals<T>(items: T[], keyOf: (item: T) => string) {
   const [pending, setPending] = useState<Pending<T>[]>([]);
   const [said, setSaid] = useState("");
 
-  /* read by writes in flight, which outlive the render that started them */
-  const latest = useRef(items);
-  useLayoutEffect(() => {
-    latest.current = items;
-  });
-  /* changed in the handlers themselves, so a write sent before the next
-     render already leaves out what was just removed */
+  /* changed in the handlers themselves, so a second press before the next
+     render does nothing */
   const removedKeys = useRef(new Set<string>());
   const undoing = useRef(new Set<string>());
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   /* the row whose × takes focus back once it is drawn again */
   const refocus = useRef<string | null>(null);
-
-  const rest = () =>
-    latest.current.filter((item) => !removedKeys.current.has(keyOf(item)));
-
-  const write = (edit: () => Edit) => {
-    const next = queue.current.then(async () => {
-      await send(edit());
-      await queryClient.invalidateQueries({ queryKey: SHEET_KEY });
-    });
-    queue.current = next.catch(() => {});
-    return next;
-  };
 
   const drop = (key: string) =>
     setPending((all) => all.filter((p) => p.key !== key));
@@ -95,14 +70,13 @@ export function useRemovals<T>(items: T[], keyOf: (item: T) => string) {
     void (async () => {
       try {
         if (!(await target.written)) return;
-        await write(() => target.undo(rest()));
+        await save(queryClient, target.undo);
         removedKeys.current.delete(target.key);
         refocus.current = target.key;
         drop(target.key);
         setSaid(target.restored);
       } catch (error) {
-        toast.error(`Not undone: ${(error as Error).message}`);
-        afterFailure(queryClient, error);
+        void tellFailure(queryClient, error, "Not undone");
         setPending((all) =>
           all.map((p) => (p.key === target.key ? { ...p, undoing: false } : p)),
         );
@@ -138,19 +112,18 @@ export function useRemovals<T>(items: T[], keyOf: (item: T) => string) {
         removed: true,
       });
 
-  const remove = (item: T, removal: Removal<T>) => {
+  const remove = (item: T, removal: Removal) => {
     const key = keyOf(item);
     if (removedKeys.current.has(key)) return;
     removedKeys.current.add(key);
 
-    const written = write(() => removal.edit(rest())).then(
+    const written = save(queryClient, removal.edit).then(
       () => true,
       (error: unknown) => {
         removedKeys.current.delete(key);
         refocus.current = key;
         drop(key);
-        toast.error(`Not saved: ${(error as Error).message}`);
-        afterFailure(queryClient, error);
+        void tellFailure(queryClient, error);
         return false;
       },
     );

@@ -2,15 +2,15 @@ import { expect, test } from "vitest";
 import type { Rows, Sheets } from "~/lib/services/google/sheets";
 import { DEFAULT_LABELS } from "./labels";
 import {
+  changeCredits,
+  changeLabel,
   labelsIn,
   readSheet,
-  setArticleCredits,
-  setBylines,
   setDifferentPeople,
   setIgnored,
-  setLabels,
-  ViewConflict,
+  SheetConflict,
   writeViews,
+  type CreditChange,
 } from "./sheet";
 
 /* invented names only: what the Sheet maps is private */
@@ -75,7 +75,7 @@ test("a tab typed in without a header is read in HareWare's column order", async
 test("a row it cannot use is reported with its row number, not dropped silently", async () => {
   const { sheets } = fakeSheet({
     Overrides: [
-      ["post_id", "role", "byline", "real_name"],
+      ["post_id", "role", "byline", "real_name", "note"],
       ["abc", "writer", "X", "Y"],
       ["5", "author", "X", "Y"],
       ["6", "writer", "X", ""],
@@ -138,231 +138,219 @@ test("which tabs exist is reported, so a renamed one is not read as empty", asyn
   });
 });
 
-test("setting a byline on articles replaces only its rows there, and keeps the tab's column order", async () => {
+/* ---- who bylines are ------------------------------------------------------ */
+
+const OVERRIDES = ["post_id", "role", "byline", "real_name", "note"];
+const people = (...names: string[]) => names.map((realName) => ({ realName }));
+/** on article 7, unless told otherwise, Penn Name the writer was nobody */
+const change = (patch: Partial<CreditChange>): CreditChange => ({
+  postId: 7,
+  role: "writer",
+  byline: "Penn Name",
+  was: [],
+  now: [],
+  ...patch,
+});
+
+test("changing who a byline is changes its rows there alone, and keeps the tab's column order", async () => {
+  const header = ["real_name", "byline", "post_id", "note", "role"];
   const { sheets, tabs } = fakeSheet({
     Overrides: [
-      ["real_name", "byline", "post_id", "role"],
-      ["Old Guess", "penn name", "7", "writer"],
-      ["Kept", "Penn Name", "8", "writer"],
-      ["Typed By Hand", "Other Pen", "7", "writer"],
-      ["", "", "not a number", ""],
+      header,
+      ["Old Guess", "penn name", "7", "", "writer"],
+      ["Kept", "Penn Name", "8", "", "writer"],
+      ["Typed By Hand", "Other Pen", "7", "", "writer"],
+      ["", "", "not a number", "", ""],
     ],
   });
 
-  await setBylines(sheets, [
-    {
-      postId: 7,
-      role: "writer",
-      byline: "Penn Name",
-      realNames: ["Riley Real"],
-    },
+  await changeCredits(sheets, [
+    change({ was: people("Old Guess"), now: people("Riley Real") }),
   ]);
 
   expect(tabs.Overrides).toEqual([
-    ["real_name", "byline", "post_id", "role"],
-    ["Kept", "Penn Name", "8", "writer"],
-    ["Typed By Hand", "Other Pen", "7", "writer"],
-    ["", "", "not a number", ""],
-    ["Riley Real", "Penn Name", "7", "writer"],
+    header,
+    ["Kept", "Penn Name", "8", "", "writer"],
+    ["Typed By Hand", "Other Pen", "7", "", "writer"],
+    ["", "", "not a number", "", ""],
+    ["Riley Real", "Penn Name", "7", "", "writer"],
+  ]);
+});
+
+test("a change to who a byline is, turned round, undoes it", async () => {
+  const before = [
+    ["7", "writer", "Other Pen", "Cleo Drawer", ""],
+    ["7", "writer", "Penn Name", "Riley Real", "typed by hand"],
+  ];
+  const { sheets, tabs } = fakeSheet({
+    Overrides: [OVERRIDES, ...structuredClone(before)],
+  });
+  const made = change({
+    was: [{ realName: "Riley Real", note: "typed by hand" }],
+    now: people("Sam Second"),
+  });
+
+  await changeCredits(sheets, [made], "An Editor, Nov 8, 2026");
+  expect(tabs.Overrides!.at(-1)).toEqual([
+    "7",
+    "writer",
+    "Penn Name",
+    "Sam Second",
+    "An Editor, Nov 8, 2026",
   ]);
 
-  await setBylines(sheets, [
-    { postId: 7, role: "writer", byline: "Penn Name", realNames: [] },
+  await changeCredits(sheets, [{ ...made, was: made.now, now: made.was }]);
+  expect(tabs.Overrides!.slice(1)).toEqual(before);
+});
+
+test("a byline someone else changed is a conflict that names it, and nothing of the save is written", async () => {
+  const { sheets, tabs } = fakeSheet({
+    Overrides: [OVERRIDES, ["7", "writer", "Penn Name", "Sam Second", ""]],
+  });
+  const before = structuredClone(tabs.Overrides);
+
+  const saving = changeCredits(sheets, [
+    change({ byline: "Other Pen", now: people("Cleo Drawer") }),
+    change({ now: people("Riley Real") }),
   ]);
-  expect(tabs.Overrides).toHaveLength(4);
+
+  await expect(saving).rejects.toThrow(SheetConflict);
+  await expect(saving).rejects.toThrow(
+    "Someone else changed who “Penn Name” is on article 7",
+  );
+  expect(tabs.Overrides).toEqual(before);
+});
+
+test("two people making the same change agree, and leave one row", async () => {
+  const { sheets, tabs } = fakeSheet({
+    Overrides: [OVERRIDES, ["7", "writer", "Penn Name", "Riley Real", "Sam"]],
+  });
+
+  await changeCredits(sheets, [change({ now: people("Riley Real") })]);
+
+  expect(tabs.Overrides!.slice(1)).toEqual([
+    ["7", "writer", "Penn Name", "Riley Real", "Sam"],
+  ]);
+});
+
+test("a row whose name stays keeps its note, and rows the change does not name stay", async () => {
+  const { sheets, tabs } = fakeSheet({
+    Overrides: [
+      OVERRIDES,
+      ["7", "writer", "Penn Name", "Riley Real", "told us in person"],
+      /* a spelling WordPress has since corrected, so no page shows it */
+      ["7", "writer", "Penn Nam", "Riley Real", ""],
+      ["7", "writer", "Penn Name", "", "ask Cleo"],
+    ],
+  });
+
+  await changeCredits(
+    sheets,
+    [
+      change({
+        was: people("Riley Real"),
+        now: people("Riley Real", "Sam Second"),
+      }),
+      change({ byline: null, now: people("Cleo Drawer") }),
+    ],
+    "signed",
+  );
+
+  expect(tabs.Overrides!.slice(1)).toEqual([
+    ["7", "writer", "Penn Name", "Riley Real", "told us in person"],
+    ["7", "writer", "Penn Nam", "Riley Real", ""],
+    ["7", "writer", "Penn Name", "", "ask Cleo"],
+    ["7", "writer", "Penn Name", "Sam Second", "signed"],
+    ["7", "writer", "", "Cleo Drawer", "signed"],
+  ]);
 });
 
 test("an old every-article row is read apart, and converting it retires it", async () => {
   const { sheets, tabs } = fakeSheet({
     Overrides: [
-      ["post_id", "role", "byline", "real_name", "note"],
+      OVERRIDES,
       ["", "", "Penn Name", "Riley Real", ""],
       ["", "", "Other Pen", "Sam Second", ""],
+      ["", "Writr", "Penn Name", "Cleo Drawer", "mistyped"],
     ],
   });
-
-  const state = await readSheet(sheets);
-  expect(state.status === "read" && state.overrides).toEqual([]);
   const penn = {
     byline: "Penn Name",
     role: null,
     realName: "Riley Real",
     note: "",
   };
+
+  const state = await readSheet(sheets);
+  expect(state.status === "read" && state.overrides).toEqual([]);
   expect(state.status === "read" && state.unscoped).toEqual([
     penn,
     { byline: "Other Pen", role: null, realName: "Sam Second", note: "" },
   ]);
 
-  const set = [
-    {
-      postId: 3,
-      role: "writer" as const,
-      byline: "Penn Name",
-      realNames: ["Riley Real"],
-    },
-  ];
-  await setBylines(sheets, set, [penn]);
+  await changeCredits(sheets, [
+    change({ postId: null, role: null, was: people("Riley Real") }),
+    change({ postId: 3, now: people("Riley Real") }),
+  ]);
   expect(tabs.Overrides!.slice(1)).toEqual([
     ["", "", "Other Pen", "Sam Second", ""],
+    ["", "Writr", "Penn Name", "Cleo Drawer", "mistyped"],
     ["3", "writer", "Penn Name", "Riley Real", ""],
-  ]);
-
-  /* and undoing it puts the old row back as it was */
-  await setBylines(
-    sheets,
-    set.map((e) => ({ ...e, realNames: [] })),
-    [],
-    [penn],
-  );
-  expect(tabs.Overrides!.slice(1)).toEqual([
-    ["", "", "Other Pen", "Sam Second", ""],
-    ["", "", "Penn Name", "Riley Real", ""],
-  ]);
-});
-
-test("saving one role splits a row for any role, so it neither stays nor vanishes", async () => {
-  const { sheets, tabs } = fakeSheet({
-    Overrides: [
-      ["post_id", "role", "byline", "real_name", "note"],
-      ["7", "", "Penn Name", "Riley Real", "kept"],
-      ["8", "", "Penn Name", "Riley Real", "other article"],
-    ],
-  });
-
-  /* the article prints Penn Name as its writer and its image */
-  await setArticleCredits(
-    sheets,
-    7,
-    "writer",
-    [{ byline: "Penn Name", realName: "Sam Second" }],
-    [{ byline: "Penn Name", roles: ["image"] }],
-  );
-
-  expect(tabs.Overrides!.slice(1)).toEqual([
-    ["7", "image", "Penn Name", "Riley Real", "kept"],
-    ["8", "", "Penn Name", "Riley Real", "other article"],
-    ["7", "writer", "Penn Name", "Sam Second", ""],
-  ]);
-});
-
-test("saving one role leaves an any-role row alone when that role does not print its byline", async () => {
-  const { sheets, tabs } = fakeSheet({
-    Overrides: [
-      ["post_id", "role", "byline", "real_name", "note"],
-      ["7", "", "Image Pen", "Riley Real", "kept"],
-    ],
-  });
-
-  /* the writers print only Alex Author; the image is Image Pen's */
-  await setArticleCredits(
-    sheets,
-    7,
-    "writer",
-    [{ byline: "Alex Author", realName: "Sam Second" }],
-    [{ byline: "Alex Author", roles: [] }],
-  );
-
-  expect(tabs.Overrides!.slice(1)).toEqual([
-    ["7", "", "Image Pen", "Riley Real", "kept"],
-    ["7", "writer", "Alex Author", "Sam Second", ""],
-  ]);
-});
-
-test("retiring a row with no post id removes that row only, not a mistyped one beside it", async () => {
-  const { sheets, tabs } = fakeSheet({
-    Overrides: [
-      ["post_id", "role", "byline", "real_name", "note"],
-      ["", "", "Penn Name", "Riley Real", ""],
-      ["", "Writr", "Penn Name", "Sam Second", ""],
-    ],
-  });
-
-  await setBylines(
-    sheets,
-    [],
-    [{ byline: "Penn Name", role: null, realName: "Riley Real", note: "" }],
-  );
-
-  expect(tabs.Overrides!.slice(1)).toEqual([
-    ["", "Writr", "Penn Name", "Sam Second", ""],
   ]);
 });
 
 test("a post id typed with a leading zero is the same article to a write", async () => {
   const { sheets, tabs } = fakeSheet({
-    Overrides: [
-      ["post_id", "role", "byline", "real_name", "note"],
-      ["0123", "writer", "Penn Name", "Riley Real", ""],
-    ],
+    Overrides: [OVERRIDES, ["0123", "writer", "Penn Name", "Riley Real", ""]],
   });
 
-  await setBylines(sheets, [
-    {
-      postId: 123,
-      role: "writer",
-      byline: "Penn Name",
-      realNames: ["Sam Second"],
-    },
+  await changeCredits(sheets, [
+    change({ postId: 123, was: people("Riley Real"), now: [] }),
   ]);
 
-  expect(tabs.Overrides!.slice(1)).toEqual([
-    ["123", "writer", "Penn Name", "Sam Second", ""],
-  ]);
+  expect(tabs.Overrides).toEqual([OVERRIDES]);
 });
 
-test("a pasted note is kept on its rows; otherwise a write signs them", async () => {
-  const { sheets, tabs } = fakeSheet({});
+/* ---- what a write leaves alone -------------------------------------------- */
 
-  await setBylines(
-    sheets,
-    [
-      {
-        postId: 3,
-        role: "writer",
-        byline: "Penn Name",
-        realNames: ["Riley Real"],
-        note: "back-fill",
-      },
-      {
-        postId: 4,
-        role: "writer",
-        byline: "Penn Name",
-        realNames: ["Riley Real"],
-      },
-    ],
-    [],
-    [],
-    "An Editor, Nov 8, 2026",
-  );
-
-  expect(tabs.Overrides!.slice(1).map((row) => row[4])).toEqual([
-    "back-fill",
-    "An Editor, Nov 8, 2026",
-  ]);
-});
-
-test("editing one article's credits touches only that article and role", async () => {
+test("a column HareWare does not know is carried through a write", async () => {
   const { sheets, tabs } = fakeSheet({
     Overrides: [
-      ["post_id", "role", "byline", "real_name", "note"],
-      ["7", "writer", "Penn Name", "Old", ""],
-      ["7", "image", "Pic", "Kept", ""],
-      ["8", "writer", "Penn Name", "Riley Real", ""],
+      ["post_id", "Checked by", "role", "byline", "real_name", "note"],
+      ["8", "Cleo", "writer", "Penn Name", "Riley Real", "", "off the edge"],
     ],
   });
 
-  await setArticleCredits(sheets, 7, "writer", [
-    { byline: "Penn Name", realName: "Sam Second" },
-    { byline: null, realName: "Cleo Drawer" },
-  ]);
+  await changeCredits(sheets, [change({ now: people("Sam Second") })]);
 
-  expect(tabs.Overrides!.slice(1)).toEqual([
-    ["7", "image", "Pic", "Kept", ""],
-    ["8", "writer", "Penn Name", "Riley Real", ""],
-    ["7", "writer", "Penn Name", "Sam Second", ""],
-    ["7", "writer", "", "Cleo Drawer", ""],
+  expect(tabs.Overrides).toEqual([
+    ["post_id", "Checked by", "role", "byline", "real_name", "note"],
+    ["8", "Cleo", "writer", "Penn Name", "Riley Real", "", "off the edge"],
+    ["7", "", "writer", "Penn Name", "Sam Second", "", ""],
   ]);
+});
+
+test.each([
+  ["a heading retyped", ["post_id", "role", "byline", "real name", "note"]],
+  ["a heading twice", [...OVERRIDES, "note"]],
+  ["no headings", ["8", "writer", "Penn Name", "Riley Real", ""]],
+])("a tab with %s is not written, and both sides say so", async (_, first) => {
+  const { sheets, tabs } = fakeSheet({
+    Overrides: [first, ["9", "writer", "Penn Name", "Riley Real", ""]],
+  });
+  const before = structuredClone(tabs.Overrides);
+
+  await expect(
+    changeCredits(sheets, [change({ now: people("Sam Second") })]),
+  ).rejects.toThrow("The first row of the Sheet's Overrides tab must");
+  expect(tabs.Overrides).toEqual(before);
+
+  const state = await readSheet(sheets);
+  expect(state.status === "read" && state.problems[0]).toEqual({
+    tab: "Overrides",
+    row: 1,
+    message: expect.stringContaining("Nothing can be saved there until"),
+  });
 });
 
 test("the first write to a missing tab creates it with a header", async () => {
@@ -399,20 +387,84 @@ test("different people are remembered as a pair, in either order", async () => {
   ]);
 });
 
-test("labels are written whole, as the settings page edits them", async () => {
-  const { sheets, tabs } = fakeSheet({
-    Labels: [
-      ["label", "role"],
-      ["Old", "writer"],
-    ],
-  });
+/* ---- labels --------------------------------------------------------------- */
 
-  await setLabels(sheets, [{ label: "Puzzle by", role: "writer" }]);
+const writer = (label: string) => ({ label, role: "writer" as const });
+const labels = (...rows: string[][]) =>
+  fakeSheet({ Labels: [["label", "role"], ...rows] });
+const changing = { was: null, now: null, fromDefaults: false };
+
+test("a label is added, changed and removed beside whatever else the tab holds", async () => {
+  const { sheets, tabs } = labels(
+    ["Old", "writer"],
+    ["Photos by", "photographer"],
+    ["Added meanwhile:", "image"],
+  );
+
+  await changeLabel(sheets, { ...changing, now: writer("Puzzle by") });
+  await changeLabel(sheets, {
+    ...changing,
+    was: writer("Old"),
+    now: writer("Words by"),
+  });
+  await changeLabel(sheets, { ...changing, was: writer("Puzzle by") });
 
   expect(tabs.Labels).toEqual([
     ["label", "role"],
-    ["Puzzle by", "writer"],
+    ["Words by", "writer"],
+    ["Photos by", "photographer"],
+    ["Added meanwhile:", "image"],
   ]);
+});
+
+test("a label put back goes where it was", async () => {
+  const { sheets, tabs } = labels(["One", "writer"], ["Three", "writer"]);
+
+  await changeLabel(sheets, { ...changing, now: writer("Two"), at: 1 });
+
+  expect(tabs.Labels!.slice(1).map((row) => row[0])).toEqual([
+    "One",
+    "Two",
+    "Three",
+  ]);
+});
+
+test("a label someone else changed, or already added, is a conflict", async () => {
+  const { sheets, tabs } = labels(["By", "image"], ["Words by", "writer"]);
+  const before = structuredClone(tabs.Labels);
+
+  for (const [edit, why] of [
+    [{ was: writer("By"), now: writer("From") }, "changed the label “By:”"],
+    [{ now: writer("By") }, "“By:” is already a label"],
+    [{ was: writer("Words by"), now: writer("By") }, "already a label"],
+  ] as const) {
+    const saving = changeLabel(sheets, { ...changing, ...edit });
+    await expect(saving).rejects.toThrow(SheetConflict);
+    await expect(saving).rejects.toThrow(why);
+  }
+  expect(tabs.Labels).toEqual(before);
+});
+
+test("the first label written brings the defaults with it, if they were what the page showed", async () => {
+  const { sheets, tabs } = fakeSheet({});
+  const added = { ...changing, now: writer("Riddles by") };
+
+  await expect(changeLabel(sheets, added)).rejects.toThrow(SheetConflict);
+  expect(tabs.Labels).toBeUndefined();
+
+  await changeLabel(sheets, { ...added, fromDefaults: true });
+  expect(labelsIn(await readSheet(sheets))).toEqual([
+    ...DEFAULT_LABELS,
+    writer("Riddles by"),
+  ]);
+});
+
+test("the last label cannot be removed, which would bring the defaults back", async () => {
+  const { sheets } = labels(["By", "writer"]);
+
+  await expect(
+    changeLabel(sheets, { ...changing, was: writer("By") }),
+  ).rejects.toThrow("Keep at least one label");
 });
 
 /* ---- views ---------------------------------------------------------------- */
@@ -492,7 +544,7 @@ test("a starter copy is refused once someone has written the page", async () => 
       { kind: "save", id: "everyone", view: declared("E"), basedOn: "" },
       { starter: starterOf("everyone"), who: "Riley" },
     ),
-  ).rejects.toThrow(ViewConflict);
+  ).rejects.toThrow(SheetConflict);
   expect(tabs.Views).toEqual(before);
 });
 
@@ -562,7 +614,7 @@ test("a page whose rows have gone refuses a write based on them", async () => {
       { kind: "save", id: "all", view: declared("All"), basedOn: "T0" },
       { starter: null, who: "Riley" },
     ),
-  ).rejects.toThrow(ViewConflict);
+  ).rejects.toThrow(SheetConflict);
 });
 
 test("a new view goes last, or where it is put back; an id taken is a conflict", async () => {
@@ -584,7 +636,7 @@ test("a new view goes last, or where it is put back; an id taken is a conflict",
     ["v-new", "articles", "2"],
     ["v-back", "articles", "7"],
   ]);
-  await expect(create("all")).rejects.toThrow(ViewConflict);
+  await expect(create("all")).rejects.toThrow(SheetConflict);
 });
 
 test("a move rewrites positions alone, and is refused if the order it saw has changed", async () => {
@@ -599,12 +651,12 @@ test("a move rewrites positions alone, and is refused if the order it saw has ch
     writeViews(
       sheets,
       "articles",
-      { kind: "reorder", order, basedOn },
+      { kind: "reorder", order, basedOn, unreadable: [] },
       { starter: null, who: "Riley", at: "T1" },
     );
 
-  await expect(move(["b", "a"], ["b", "a"])).rejects.toThrow(ViewConflict);
-  await expect(move(["b"], ["a", "b"])).rejects.toThrow(ViewConflict);
+  await expect(move(["b", "a"], ["b", "a"])).rejects.toThrow(SheetConflict);
+  await expect(move(["b"], ["a", "b"])).rejects.toThrow(SheetConflict);
   await move(["b", "a"], ["a", "b"]);
 
   expect(tabs.Views).toEqual([
@@ -634,5 +686,53 @@ test("restoring a page replaces its rows with the starter set and leaves the oth
     HEADER,
     ["everyone", "people", "1", "{}", "Sam", "T0"],
     ["all", "articles", "1", JSON.stringify(declared("all")), "Riley", "T1"],
+  ]);
+});
+
+test("a save sent again, as when its answer was lost, is the same save", async () => {
+  const { sheets, tabs } = fakeSheet({
+    Views: [HEADER, ["all", "articles", "1", "{}", "Sam", "T0"]],
+  });
+  const send = (at: string) =>
+    writeViews(
+      sheets,
+      "articles",
+      { kind: "create", id: "v-new", view: declared("New") },
+      { starter: null, who: "Riley", at },
+    );
+
+  expect(await send("T1")).toBe("T1");
+  expect(await send("T2")).toBe("T1");
+  expect(tabs.Views).toHaveLength(3);
+});
+
+test("a move leaves out the rows the page could not read, and leaves them be", async () => {
+  const { sheets, tabs } = fakeSheet({
+    Views: [
+      HEADER,
+      ["a", "articles", "1", "{}", "Sam", "T0"],
+      ["typo", "articles", "2", "{not json", "Sam", "T0"],
+      ["b", "articles", "3", "{}", "Sam", "T0"],
+      ["b", "articles", "4", "{}", "Sam", "T0"],
+    ],
+  });
+
+  await writeViews(
+    sheets,
+    "articles",
+    {
+      kind: "reorder",
+      order: ["b", "a"],
+      basedOn: ["a", "b"],
+      unreadable: ["typo"],
+    },
+    { starter: null, who: "Riley" },
+  );
+
+  expect(tabs.Views!.slice(1).map((row) => [row[0], row[2]])).toEqual([
+    ["a", "2"],
+    ["typo", "2"],
+    ["b", "1"],
+    ["b", "4"],
   ]);
 });

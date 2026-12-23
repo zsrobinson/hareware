@@ -4,12 +4,14 @@ import { applyEdit, describeEdit, parseEdit } from "~/lib/credits/edits";
 import { sheetsClient } from "~/lib/credits/load";
 import { refusal } from "~/lib/admin-api";
 import { record } from "~/lib/log";
-import { ViewConflict } from "~/lib/credits/sheet";
-import { Sheets } from "~/lib/services/google/sheets";
+import { SheetConflict } from "~/lib/credits/sheet";
+import { Sheets, Unanswered } from "~/lib/services/google/sheets";
 
 /* Every change the signed-in pages make to the Sheet comes through here. A
    change to views answers with the `updated at` it wrote, which the page
-   reads back before it says Saved; a conflict is 409, with what changed. */
+   reads back before it says Saved. A 409 is a conflict, with what someone
+   else changed; a 502 wrote nothing; a 504 may have, as Google was sent the
+   write and did not say. */
 export const POST = async (request: Request): Promise<Response> => {
   const access = await adminAccess(request);
   if (!access.allowed) {
@@ -31,7 +33,7 @@ export const POST = async (request: Request): Promise<Response> => {
   try {
     updatedAt = await applyEdit(client, edit, who);
   } catch (error) {
-    if (error instanceof ViewConflict) {
+    if (error instanceof SheetConflict) {
       await record(env.DB, {
         source: "manual",
         action: "sheet-edit",
@@ -41,16 +43,17 @@ export const POST = async (request: Request): Promise<Response> => {
       });
       return Response.json({ conflict: error.message }, { status: 409 });
     }
+    const unanswered = error instanceof Unanswered;
     await record(env.DB, {
       source: "manual",
       action: "sheet-edit",
       outcome: "failed",
-      summary: `could not save: ${describeEdit(edit)}`,
+      summary: `${unanswered ? "may not have saved" : "could not save"}: ${describeEdit(edit)}`,
       actor: access.who.session.discordUserId,
     });
     return new Response(
       String(error instanceof Error ? error.message : error),
-      { status: 502 },
+      { status: unanswered ? 504 : 502 },
     );
   }
 

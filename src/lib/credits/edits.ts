@@ -6,26 +6,24 @@
 */
 
 import type { Sheets } from "~/lib/services/google/sheets";
-import { isRole, type Label, type Role } from "./labels";
+import { isRole, type Label } from "./labels";
 import {
+  changeCredits,
+  changeLabel,
+  creditKey,
   isPage,
   isViewId,
   VIEW_VERSION,
-  setArticleCredits,
-  setBylines,
   setDifferentPeople,
   setIgnored,
-  setLabels,
   writeViews,
-  type BylineOn,
+  type CreditChange,
+  type LabelChange,
+  type Named,
   type Page,
-  type PrintedElsewhere,
   type StoredView,
-  type Unscoped,
   type ViewWrite,
 } from "./sheet";
-
-type CreditEntry = { byline: string | null; realName: string };
 
 /* a declaration is a few hundred characters; a Sheet cell holds 50,000 */
 const MOST_VIEW = 8_000;
@@ -52,28 +50,18 @@ export type ViewEdit = OnPage &
         position?: number;
       }
     | { kind: "view-delete"; id: string; basedOn: string }
-    | { kind: "view-reorder"; order: string[]; basedOn: string[] }
+    | {
+        kind: "view-reorder";
+        order: string[];
+        basedOn: string[];
+        unreadable: string[];
+      }
     | { kind: "views-restore" }
   );
 
 export type Edit =
-  | {
-      kind: "article-credits";
-      postId: number;
-      role: Role;
-      entries: CreditEntry[];
-      /** where else the article prints each byline, to split any-role rows */
-      elsewhere?: PrintedElsewhere[];
-    }
-  | {
-      kind: "bylines";
-      entries: BylineOn[];
-      /** rows for no article to remove */
-      retire?: Unscoped[];
-      /** rows for no article to write back, undoing a retire */
-      restore?: Unscoped[];
-    }
-  | { kind: "labels"; labels: Label[] }
+  | { kind: "credits"; changes: CreditChange[] }
+  | ({ kind: "label" } & LabelChange)
   | { kind: "ignore"; postId: number; ignored: boolean }
   | { kind: "different-people"; names: [string, string]; different: boolean }
   | ViewEdit;
@@ -151,9 +139,17 @@ function parseViewEdit(
           : null;
       const order = ids(b.order);
       const before = ids(b.basedOn);
+      /* absent from a page opened before it was sent */
+      const unreadable = ids(b.unreadable ?? []) ?? [];
       if (!order || !before || order.length === 0)
         return { error: "order and basedOn must list the page's view ids" };
-      return { ...on, kind: "view-reorder", order, basedOn: before };
+      return {
+        ...on,
+        kind: "view-reorder",
+        order,
+        basedOn: before,
+        unreadable,
+      };
     }
     case "views-restore":
       if (!starter) return { error: "restoring needs the starter views" };
@@ -184,120 +180,108 @@ function viewWrite(edit: ViewEdit): ViewWrite {
     case "view-delete":
       return { kind: "delete", id: edit.id, basedOn: edit.basedOn };
     case "view-reorder":
-      return { kind: "reorder", order: edit.order, basedOn: edit.basedOn };
+      return {
+        kind: "reorder",
+        order: edit.order,
+        basedOn: edit.basedOn,
+        unreadable: edit.unreadable,
+      };
     case "views-restore":
       return { kind: "restore" };
   }
 }
 
+/* what pages sent when they wrote a role, a byline or the labels whole, as
+   the page last saw them: a page still open from then would put back what
+   others have changed since */
+const OLD_KINDS = ["article-credits", "bylines", "labels"];
+
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : undefined);
+
+function parseCredits(list: unknown): CreditChange[] | string {
+  if (!Array.isArray(list) || list.length === 0) return "nothing to change";
+  const people = (v: unknown): Named[] | undefined => {
+    if (!Array.isArray(v)) return undefined;
+    const named = v.map((p: Record<string, unknown> | null) => ({
+      realName: text(p?.realName) ?? "",
+      ...(p?.note === undefined ? {} : { note: text(p.note) ?? "" }),
+    }));
+    return named.every((p) => p.realName) ? named : undefined;
+  };
+  const changes: CreditChange[] = [];
+  const seen = new Set<string>();
+  for (const c of list as Record<string, unknown>[]) {
+    const postId = c?.postId ?? null;
+    const role = c?.role ?? null;
+    const byline = text(c?.byline) || null;
+    const was = people(c?.was);
+    const now = people(c?.now);
+    if (postId !== null && !(Number.isInteger(postId) && Number(postId) > 0))
+      return "postId must be a WordPress post id, or null";
+    if (role !== null && (typeof role !== "string" || !isRole(role)))
+      return "role must be writer, image, other or null";
+    if (!byline && (postId === null || role === null))
+      return "a change needs a byline, or an article and a role";
+    if (!was || !now) return "was and now must list people by name";
+    const change = { postId: postId as number | null, role, byline, was, now };
+    const key = creditKey(change.postId, role, byline);
+    if (seen.has(key)) return "each byline can change once";
+    seen.add(key);
+    changes.push(change);
+  }
+  return changes;
+}
+
+function parseLabel(b: Record<string, unknown>): LabelChange | string {
+  /* null for none, undefined for one that cannot be read */
+  const label = (v: unknown): Label | null | undefined => {
+    if (v === null) return null;
+    const { label, role } = (v ?? {}) as Record<string, unknown>;
+    const words = text(label)?.replace(/:$/, "").trim();
+    return words && typeof role === "string" && isRole(role)
+      ? { label: words, role }
+      : undefined;
+  };
+  const was = label(b.was);
+  const now = label(b.now);
+  if (was === undefined || now === undefined || (!was && !now))
+    return "a label needs text and a role";
+  return {
+    was,
+    now,
+    ...(Number.isInteger(b.at) && Number(b.at) >= 0
+      ? { at: Number(b.at) }
+      : {}),
+    fromDefaults: b.fromDefaults === true,
+  };
+}
+
 /** an edit, or why the request is not one */
 export function parseEdit(body: unknown): Edit | { error: string } {
   const b = (body ?? {}) as Record<string, unknown>;
-  const text = (v: unknown) => (typeof v === "string" ? v.trim() : undefined);
   const postId = Number(b.postId);
   const validPost = Number.isInteger(postId) && postId > 0;
-  const names = (v: unknown) =>
-    Array.isArray(v) && v.every((n) => typeof n === "string")
-      ? (v as string[]).map((n) => n.trim()).filter(Boolean)
-      : undefined;
 
   if (typeof b.kind === "string" && b.kind.startsWith("view"))
     return parseViewEdit(b);
+  if (OLD_KINDS.includes(b.kind as string))
+    return {
+      error:
+        "HareWare has been updated since this page was opened. Reload the page, then make the change again.",
+    };
 
   switch (b.kind) {
-    case "article-credits": {
-      if (!validPost) return { error: "postId must be a WordPress post id" };
-      if (typeof b.role !== "string" || !isRole(b.role))
-        return { error: "role must be writer, image or other" };
-      if (!Array.isArray(b.entries)) return { error: "entries must be a list" };
-      const entries = (b.entries as Record<string, unknown>[]).map((e) => ({
-        byline: text(e?.byline) || null,
-        realName: text(e?.realName) ?? "",
-      }));
-      const elsewhere: PrintedElsewhere[] = [];
-      for (const e of (b.elsewhere ?? []) as Record<string, unknown>[]) {
-        const byline = text(e?.byline);
-        const roles = e?.roles;
-        if (
-          !byline ||
-          !Array.isArray(roles) ||
-          !roles.every((r) => typeof r === "string" && isRole(r))
-        )
-          return { error: "elsewhere must list bylines and their roles" };
-        elsewhere.push({ byline, roles: roles as Role[] });
-      }
-      return {
-        kind: "article-credits",
-        postId,
-        role: b.role,
-        entries,
-        elsewhere,
-      };
+    case "credits": {
+      const changes = parseCredits(b.changes);
+      return typeof changes === "string"
+        ? { error: changes }
+        : { kind: "credits", changes };
     }
-    case "bylines": {
-      if (!Array.isArray(b.entries)) return { error: "entries must be a list" };
-      const entries: BylineOn[] = [];
-      for (const e of b.entries as Record<string, unknown>[]) {
-        const id = Number(e?.postId);
-        const role = e?.role ?? null;
-        const byline = text(e?.byline);
-        const realNames = names(e?.realNames);
-        if (!Number.isInteger(id) || id <= 0)
-          return { error: "every entry needs a WordPress post id" };
-        if (role !== null && (typeof role !== "string" || !isRole(role)))
-          return { error: "role must be writer, image, other or null" };
-        if (!byline) return { error: "every entry needs the printed byline" };
-        if (!realNames) return { error: "realNames must be a list of names" };
-        const note = text(e?.note);
-        entries.push({
-          postId: id,
-          role,
-          byline,
-          realNames,
-          ...(note ? { note } : {}),
-        });
-      }
-      const unscoped = (list: unknown) => {
-        const rows: Unscoped[] = [];
-        for (const r of (list ?? []) as Record<string, unknown>[]) {
-          const byline = text(r?.byline);
-          const realName = text(r?.realName);
-          const role = r?.role ?? null;
-          if (
-            !byline ||
-            !realName ||
-            (role !== null && (typeof role !== "string" || !isRole(role)))
-          )
-            return undefined;
-          rows.push({ byline, role, realName, note: text(r?.note) ?? "" });
-        }
-        return rows;
-      };
-      const retire = unscoped(b.retire);
-      const restore = unscoped(b.restore);
-      if (!retire || !restore)
-        return { error: "retire and restore need bylines, names and roles" };
-      if (entries.length === 0 && retire.length === 0 && restore.length === 0)
-        return { error: "nothing to change" };
-      return { kind: "bylines", entries, retire, restore };
-    }
-    case "labels": {
-      if (!Array.isArray(b.labels)) return { error: "labels must be a list" };
-      const labels = (b.labels as Record<string, unknown>[]).map((l) => ({
-        label: text(l?.label)?.replace(/:$/, "") ?? "",
-        role: l?.role,
-      }));
-      if (
-        labels.some(
-          (l) => !l.label || typeof l.role !== "string" || !isRole(l.role),
-        )
-      )
-        return { error: "every label needs text and a role" };
-      if (labels.length === 0)
-        return {
-          error: "keep at least one label, or nothing is read as a credit",
-        };
-      return { kind: "labels", labels: labels as Label[] };
+    case "label": {
+      const change = parseLabel(b);
+      return typeof change === "string"
+        ? { error: change }
+        : { kind: "label", ...change };
     }
     case "ignore":
       if (!validPost) return { error: "postId must be a WordPress post id" };
@@ -319,7 +303,8 @@ export function parseEdit(body: unknown): Edit | { error: string } {
 
 /**
  * applies an edit; `who` signs the rows it writes. A change to views returns
- * the `updated at` it wrote, or throws `ViewConflict`
+ * the `updated at` it wrote. Throws `SheetConflict` where someone else changed
+ * the same thing meanwhile
  */
 export async function applyEdit(
   sheets: Sheets,
@@ -339,19 +324,10 @@ export async function applyEdit(
   });
   const note = `${who}, ${day}`;
   switch (edit.kind) {
-    case "article-credits":
-      return setArticleCredits(
-        sheets,
-        edit.postId,
-        edit.role,
-        edit.entries,
-        edit.elsewhere,
-        note,
-      );
-    case "bylines":
-      return setBylines(sheets, edit.entries, edit.retire, edit.restore, note);
-    case "labels":
-      return setLabels(sheets, edit.labels);
+    case "credits":
+      return changeCredits(sheets, edit.changes, note);
+    case "label":
+      return changeLabel(sheets, edit);
     case "ignore":
       return setIgnored(sheets, edit.postId, edit.ignored, note);
     case "different-people":
@@ -362,12 +338,10 @@ export async function applyEdit(
 /** the log's line for an edit: what kind and where, never whose name */
 export function describeEdit(edit: Edit): string {
   switch (edit.kind) {
-    case "article-credits":
-      return `edited the ${edit.role} contributors of post ${edit.postId}`;
-    case "bylines":
-      return `set who a byline is on ${edit.entries.length} article row(s)${edit.retire?.length ? `, removing ${edit.retire.length} with no article` : ""}${edit.restore?.length ? `, restoring ${edit.restore.length} with no article` : ""}`;
-    case "labels":
-      return `saved ${edit.labels.length} credit labels`;
+    case "credits":
+      return `changed who a byline is ${creditsAt(edit.changes)}`;
+    case "label":
+      return `${!edit.was ? "added" : !edit.now ? "removed" : "changed"} a credit label`;
     case "ignore":
       return `${edit.ignored ? "ignored" : "restored"} the problems on post ${edit.postId}`;
     case "different-people":
@@ -375,6 +349,19 @@ export function describeEdit(edit: Edit): string {
     default:
       return describeViewEdit(edit);
   }
+}
+
+function creditsAt(changes: CreditChange[]): string {
+  const posts = new Set(changes.map((change) => change.postId));
+  const unscoped = posts.delete(null) ? "in rows with no article" : "";
+  const [only] = posts;
+  const where =
+    posts.size === 1
+      ? `on post ${only}`
+      : posts.size > 1
+        ? `on ${posts.size} posts`
+        : "";
+  return [where, unscoped].filter(Boolean).join(" and ");
 }
 
 function describeViewEdit(edit: ViewEdit): string {

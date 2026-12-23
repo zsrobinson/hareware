@@ -25,23 +25,15 @@ export function Labels({ archive }: { archive: Archive }) {
   const used = (label: string) =>
     archive.articles.filter((a) => a.credits.some((c) => same(c.label, label)))
       .length;
-  /* the whole list is saved each time, as the Sheet's tab holds it */
-  const saveAll = (
-    labels: Label[],
-    done: string,
-    {
-      onSuccess,
-      undoable,
-    }: { onSuccess?: () => void; undoable?: boolean } = {},
-  ) =>
-    save.mutate(
-      {
-        edit: { kind: "labels", labels },
-        done,
-        undo: undoable ? { kind: "labels", labels: archive.labels } : undefined,
-      },
-      { onSuccess },
-    );
+  const fromDefaults =
+    archive.sheet.status === "read" && !archive.sheet.customLabels;
+  const change = (was: Label | null, now: Label | null, at?: number) => ({
+    kind: "label" as const,
+    was,
+    now,
+    at,
+    fromDefaults,
+  });
 
   const remove = (label: Label) => {
     const index = archive.labels.indexOf(label);
@@ -53,11 +45,8 @@ export function Labels({ archive }: { archive: Archive }) {
           : `Removed “${label.label}:”`,
       restored: `Restored “${label.label}:”`,
       undoLabel: `Undo removing ${label.label}:`,
-      edit: (rest) => ({ kind: "labels", labels: rest }),
-      undo: (rest) => ({
-        kind: "labels",
-        labels: [...rest.slice(0, index), label, ...rest.slice(index)],
-      }),
+      edit: () => change(label, null),
+      undo: () => change(null, label, index),
     });
   };
 
@@ -66,9 +55,10 @@ export function Labels({ archive }: { archive: Archive }) {
       <AddLabel
         busy={save.isPending}
         onAdd={(label, done) =>
-          saveAll([...archive.labels, label], `Added “${label.label}:”`, {
-            onSuccess: done,
-          })
+          save.mutate(
+            { edit: change(null, label), done: `Added “${label.label}:”` },
+            { onSuccess: done },
+          )
         }
       />
       <ul className={LIST}>
@@ -83,11 +73,11 @@ export function Labels({ archive }: { archive: Archive }) {
               busy={save.isPending}
               removeRef={removals.focusBack(key)}
               onSave={(next) =>
-                saveAll(
-                  archive.labels.map((l) => (l === label ? next : l)),
-                  `Saved “${next.label}:”`,
-                  { undoable: true },
-                )
+                save.mutate({
+                  edit: change(label, next),
+                  done: `Saved “${next.label}:”`,
+                  undo: change(next, label),
+                })
               }
               onRemove={() => remove(label)}
             />
@@ -125,7 +115,10 @@ function LabelRow({
           onSubmit={(event) => {
             event.preventDefault();
             if (!draft.label.trim()) return;
-            onSave({ ...draft, label: draft.label.trim() });
+            onSave({
+              ...draft,
+              label: draft.label.trim().replace(/:$/, "").trim(),
+            });
             setEditing(false);
           }}
         >

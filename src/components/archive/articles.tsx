@@ -21,6 +21,7 @@ import {
   type Credit,
   type ProblemKind,
 } from "~/lib/credits/archive";
+import { creditChanges, undone } from "~/lib/credits/changes";
 import { ROLE_NAMES, ROLES, type Role } from "~/lib/credits/labels";
 import { contributionsOn, peopleOf } from "~/lib/credits/person";
 import { same } from "~/lib/credits/sheet";
@@ -448,28 +449,10 @@ function Credited({ article }: { article: ArchiveArticle }) {
   );
 }
 
-/* the article's own rows for one role, as a form describes them */
-const entriesOf = ({
-  renamed,
-  added,
-}: {
-  renamed: Record<string, string[]>;
-  added: string[];
-}) => [
-  ...Object.entries(renamed).flatMap(([byline, names]) =>
-    names
-      .filter((name) => name.trim())
-      .map((realName) => ({ byline, realName })),
-  ),
-  ...added
-    .filter((name) => name.trim())
-    .map((realName) => ({ byline: null, realName })),
-];
-
 /**
  * One role's contributors on one article: each printed name, who it counts
- * as, and anyone added who is not printed. Saving writes this article's rows
- * for the role and nothing else. A byline that was someone on other articles
+ * as, and anyone added who is not printed. Saving writes what was changed
+ * here and nothing else. A byline that was someone on other articles
  * offers that person, but only says so: a pen name can change hands.
  */
 function RoleEditor({
@@ -508,23 +491,54 @@ function RoleEditor({
   const [renamed, setRenamed] = useState<Record<string, string[]>>(
     initial.renamed,
   );
-  /* where else the article prints each byline, so a save can split a row
-     that held for any role instead of leaving it beside the new ones */
-  const elsewhere = printed.map((byline) => ({
-    byline,
-    roles: article.credits
-      .filter((c) => c.role !== role && c.bylines.some((b) => same(b, byline)))
-      .map((c) => c.role),
-  }));
   const [added, setAdded] = useState<string[]>(initial.added);
   const changed =
     JSON.stringify({ renamed, added }) !== JSON.stringify(initial);
+  const revert = () => {
+    setRenamed(initial.renamed);
+    setAdded(initial.added);
+  };
+  /* writes the bylines this form changes, and the people it adds if those
+     changed, each with who it was; the role's other rows are not its own */
+  const write = (to: typeof initial, done: string) => {
+    const named = (names: string[] = []) =>
+      names
+        .filter((name) => name.trim())
+        .map((name) => ({ realName: name.trim() }));
+    const differ = (a: string[] = [], b: string[] = []) =>
+      JSON.stringify(a) !== JSON.stringify(b);
+    const changes = creditChanges(archive.overrides, [
+      ...printed
+        .filter((b) => differ(to.renamed[b], initial.renamed[b]))
+        .map((byline) => ({
+          article,
+          role,
+          byline,
+          people: named(to.renamed[byline]),
+        })),
+      ...(differ(to.added, initial.added)
+        ? [{ article, role, byline: null, people: named(to.added) }]
+        : []),
+    ]);
+    /* only an empty row was added */
+    if (changes.length === 0) return revert();
+    save.mutate({
+      edit: { kind: "credits", changes },
+      done,
+      undo: { kind: "credits", changes: undone(changes) },
+    });
+  };
 
   if (printed.length === 0 && added.length === 0 && role === "other")
     return null;
 
   return (
-    <section className="space-y-3 border-t pt-4">
+    /* disabled while it saves: the form starts afresh when that is done, and
+       would drop a name chosen meanwhile */
+    <fieldset
+      disabled={save.isPending}
+      className="min-w-0 space-y-3 border-t pt-4"
+    >
       <div className="space-y-0.5">
         <h3 className="text-sm font-semibold">{ROLE_NAMES[role]}</h3>
         {credits[0]?.printed && (
@@ -663,35 +677,13 @@ function RoleEditor({
         <span className="flex-1" />
         {changed && (
           <>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setRenamed(initial.renamed);
-                setAdded(initial.added);
-              }}
-            >
+            <Button variant="ghost" onClick={revert}>
               Cancel
             </Button>
             <Button
               disabled={save.isPending}
               onClick={() =>
-                save.mutate({
-                  edit: {
-                    kind: "article-credits",
-                    postId: article.id,
-                    role,
-                    entries: entriesOf({ renamed, added }),
-                    elsewhere,
-                  },
-                  done: SAVED[role](article.title),
-                  undo: {
-                    kind: "article-credits",
-                    postId: article.id,
-                    role,
-                    entries: entriesOf(initial),
-                    elsewhere,
-                  },
-                })
+                write({ renamed, added }, SAVED[role](article.title))
               }
             >
               {save.isPending ? "Saving…" : "Save"}
@@ -709,29 +701,16 @@ function RoleEditor({
               className={cn(QUIET, "text-muted-foreground/80")}
               disabled={save.isPending}
               onClick={() =>
-                save.mutate({
-                  edit: {
-                    kind: "article-credits",
-                    postId: article.id,
-                    role,
-                    entries: [],
-                    elsewhere,
-                  },
-                  done: `“${article.title}” is back to its printed bylines`,
-                  undo: {
-                    kind: "article-credits",
-                    postId: article.id,
-                    role,
-                    entries: entriesOf(initial),
-                    elsewhere,
-                  },
-                })
+                write(
+                  { renamed: {}, added: [] },
+                  `“${article.title}” is back to its printed bylines`,
+                )
               }
             >
               <RotateCcwIcon /> Reset to printed
             </Button>
           </div>
         )}
-    </section>
+    </fieldset>
   );
 }

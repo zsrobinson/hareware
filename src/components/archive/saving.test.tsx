@@ -1,0 +1,327 @@
+// @vitest-environment jsdom
+/*
+  Pen names, labels and problems, saved from the real pages through the
+  Worker's routes to a stand-in Google: what each save leaves in the Sheet
+  when the page is behind it, the network is slow, or an answer is lost.
+*/
+
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { toast } from "sonner";
+import { afterEach, expect, test, vi } from "vitest";
+import { Toaster } from "~/components/ui/sonner";
+import type { Edit } from "~/lib/credits/edits";
+import type { Label } from "~/lib/credits/labels";
+import { gate } from "~/test/fake-google";
+import { ArticlesPage } from "./articles";
+import { SettingsPage } from "./settings";
+import { session, stubBoard } from "./stub-board";
+
+/* invented names only: what the Sheet maps is private */
+
+vi.mock("~/lib/log", () => ({ record: async () => {} }));
+vi.mock("~/lib/admin", async () => ({
+  adminAccess: (await import("./stub-board")).adminAccess,
+}));
+
+const daysAgo = (days: number) =>
+  new Date(Date.now() - days * 86_400_000).toISOString();
+const posts = [
+  {
+    id: 1,
+    title: "Older headline",
+    publishedAt: daysAgo(20),
+    paragraphs: ["Article by: Penn Name", "Image Credits: Ida Imager"],
+  },
+  {
+    id: 2,
+    title: "Shared headline",
+    publishedAt: daysAgo(3),
+    paragraphs: [
+      "Article by: Penn Name and Other Pen",
+      "Image Credits: Ida Imager",
+    ],
+  },
+];
+const names = (...rows: string[][]) => ({
+  Overrides: [["post_id", "role", "byline", "real_name", "note"], ...rows],
+});
+const labels = (...rows: string[][]) => ({
+  Labels: [["label", "role"], ...rows],
+});
+/* Ada was Penn Name before, so article 2 offers them for it */
+const ADA = ["1", "writer", "Penn Name", "Ada Example", ""];
+
+afterEach(() => {
+  toast.dismiss();
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+function open(path: string, Page: () => React.ReactNode): UserEvent {
+  window.history.replaceState(null, "", path);
+  render(
+    <>
+      <Toaster />
+      <Page />
+    </>,
+  );
+  return userEvent.setup();
+}
+type Board = Awaited<ReturnType<typeof stubBoard>>;
+const labelsIn = (board: Board) => board.rows("Labels").map((row) => row[0]);
+const realNamesIn = (board: Board) =>
+  board.rows("Overrides").map((row) => row[3]);
+const press = async (user: UserEvent, name: string | RegExp) =>
+  user.click(await screen.findByRole("button", { name }));
+const toasted = async () =>
+  waitFor(() => {
+    const shown = document.querySelector("[data-sonner-toast]");
+    expect(shown).toBeTruthy();
+    return shown!.textContent;
+  });
+const add = (now: Label): Edit => ({
+  kind: "label",
+  was: null,
+  now,
+  fromDefaults: false,
+});
+async function typeLabel(user: UserEvent, label: string) {
+  const box = await screen.findByRole("textbox", { name: "Label" });
+  await user.clear(box);
+  await user.type(box, label);
+}
+/** holds the next write until it is let go */
+function slowWrite(board: Board) {
+  const slow = gate();
+  board.google.hooks.before = (op) => (op === "put" ? slow.wait : undefined);
+  return slow;
+}
+
+/* ---- behind the Sheet ----------------------------------------------------- */
+
+test("saving who one byline is keeps who a colleague said another is", async () => {
+  const board = await stubBoard({ posts, tabs: names(ADA) });
+  const user = open("/articles?open=2", ArticlesPage);
+  const ada = await screen.findByRole("button", { name: "Ada Example" });
+  await board.elsewhere({
+    kind: "credits",
+    changes: [
+      {
+        postId: 2,
+        role: "writer",
+        byline: "Other Pen",
+        was: [],
+        now: [{ realName: "Bo Sample" }],
+      },
+    ],
+  });
+
+  await user.click(ada);
+  await press(user, "Save");
+  await screen.findByText(/^Saved who wrote/);
+
+  expect(board.rows("Overrides").map((row) => row.slice(0, 4))).toEqual([
+    ADA.slice(0, 4),
+    ["2", "writer", "Other Pen", "Bo Sample"],
+    ["2", "writer", "Penn Name", "Ada Example"],
+  ]);
+});
+
+test("a byline a colleague changed first is not saved over: it says so, and shows theirs", async () => {
+  const board = await stubBoard({ posts, tabs: names(ADA) });
+  const user = open("/articles?open=2", ArticlesPage);
+  const ada = await screen.findByRole("button", { name: "Ada Example" });
+  await board.elsewhere({
+    kind: "credits",
+    changes: [
+      {
+        postId: 2,
+        role: "writer",
+        byline: "Penn Name",
+        was: [],
+        now: [{ realName: "Bo Sample" }],
+      },
+    ],
+  });
+
+  await user.click(ada);
+  await press(user, "Save");
+
+  expect(await toasted()).toMatch(
+    /^Not saved: Someone else changed who “Penn Name” is on article 2 meanwhile\. The page now shows what the Sheet holds/,
+  );
+  expect(realNamesIn(board)).toEqual(["Ada Example", "Bo Sample"]);
+  expect((await screen.findAllByText("Bo Sample")).length).toBeGreaterThan(0);
+});
+
+test("adding a label keeps one a colleague added since the page opened", async () => {
+  const board = await stubBoard({
+    posts,
+    tabs: labels(["Article by", "writer"]),
+  });
+  const user = open("/settings", SettingsPage);
+  await typeLabel(user, "Photos by:");
+  await board.elsewhere(add({ label: "Comic by", role: "image" }));
+
+  await press(user, "Add");
+  await screen.findByText("Added “Photos by:”");
+
+  expect(labelsIn(board)).toEqual(["Article by", "Comic by", "Photos by"]);
+});
+
+test("undoing a label's edit keeps a label added after it", async () => {
+  const board = await stubBoard({
+    posts,
+    tabs: labels(["Article by", "writer"], ["Pics by", "image"]),
+  });
+  const user = open("/settings", SettingsPage);
+  await press(user, "Edit Pics by:");
+  const form = screen.getByDisplayValue("Pics by");
+  await user.clear(form);
+  await user.type(form, "Photos by");
+  await press(user, "Save");
+  const saved = await screen.findByText("Saved “Photos by:”");
+  await typeLabel(user, "Comic by:");
+  await press(user, "Add");
+  await screen.findByText("Added “Comic by:”");
+
+  await user.click(
+    within(saved.closest("li")!).getByRole("button", { name: "Undo" }),
+  );
+  await screen.findByText("Undone");
+
+  expect(labelsIn(board)).toEqual(["Article by", "Pics by", "Comic by"]);
+});
+
+/* ---- one after another, quickly ------------------------------------------- */
+
+test("a label removed and one added at once are both saved", async () => {
+  const board = await stubBoard({
+    posts,
+    tabs: labels(["Article by", "writer"], ["By", "writer"]),
+  });
+  const user = open("/settings", SettingsPage);
+  await typeLabel(user, "Comic by:");
+  const slow = slowWrite(board);
+
+  await press(user, "Remove By:");
+  await press(user, "Add");
+  slow.open();
+  await screen.findByText("Added “Comic by:”");
+
+  expect(labelsIn(board)).toEqual(["Article by", "Comic by"]);
+  /* one at a time: the second read what the first wrote */
+  expect(board.google.log.filter((call) => /get L|put/.test(call))).toEqual([
+    "get Labels",
+    "put Labels",
+    "get Labels",
+    "put Labels",
+  ]);
+});
+
+test("undoing two removals straight after each other puts both back", async () => {
+  const before = ["Article by", "By", "Photos by"];
+  const board = await stubBoard({
+    posts,
+    tabs: labels(...before.map((label) => [label, "writer"])),
+  });
+  const user = open("/settings", SettingsPage);
+  await press(user, "Remove By:");
+  await press(user, "Remove Photos by:");
+  await waitFor(() => expect(labelsIn(board)).toEqual(["Article by"]));
+
+  const slow = slowWrite(board);
+  await press(user, "Undo removing By:");
+  await press(user, "Undo removing Photos by:");
+  slow.open();
+
+  await waitFor(() => expect(labelsIn(board).toSorted()).toEqual(before));
+});
+
+test("undoing the removal of both people behind one byline puts both back", async () => {
+  const board = await stubBoard({
+    posts,
+    tabs: names(ADA, ["1", "writer", "Penn Name", "Bo Sample", "kept"]),
+  });
+  const user = open("/settings", SettingsPage);
+  const [first] = await screen.findAllByRole("button", {
+    name: "Remove Penn Name",
+  });
+  await user.click(first!);
+  await press(user, "Remove Penn Name");
+  await waitFor(() => expect(board.rows("Overrides")).toEqual([]));
+
+  const slow = slowWrite(board);
+  for (const undo of screen.getAllByRole("button", {
+    name: /^Undo removing Penn Name/,
+  }))
+    await user.click(undo);
+  slow.open();
+
+  await waitFor(() =>
+    expect(board.rows("Overrides").toSorted()).toEqual([
+      ADA.slice(0, 4),
+      ["1", "writer", "Penn Name", "Bo Sample", "kept"],
+    ]),
+  );
+});
+
+test("a role's form takes no more names while it saves, as it starts afresh after", async () => {
+  const board = await stubBoard({ posts, tabs: names(ADA) });
+  const user = open("/articles?open=2", ArticlesPage);
+  await press(user, "Ada Example");
+  const slow = slowWrite(board);
+  await press(user, "Save");
+
+  const [writers, images] = screen.getAllByRole("button", {
+    name: /Add someone not printed/,
+  }) as HTMLButtonElement[];
+  expect(writers!.matches(":disabled")).toBe(true);
+  expect(images!.matches(":disabled")).toBe(false);
+
+  slow.open();
+  await screen.findByText(/^Saved who wrote/);
+});
+
+/* ---- when something fails ------------------------------------------------- */
+
+test("a save whose answer was lost is not called unsaved, and the page shows it", async () => {
+  const board = await stubBoard({ posts, tabs: names(ADA) });
+  const user = open("/articles?open=2", ArticlesPage);
+  await press(user, "Ada Example");
+  board.google.hooks.after = (op) =>
+    op === "put" && new Response("backend error", { status: 503 });
+
+  await press(user, "Save");
+
+  expect(await toasted()).toMatch(/^HareWare can't tell whether that went/);
+  expect(realNamesIn(board)).toEqual(["Ada Example", "Ada Example"]);
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull(),
+  );
+});
+
+test("rows pasted before the session ended can be saved after signing in again", async () => {
+  const board = await stubBoard({ posts, tabs: names() });
+  const user = open("/settings", SettingsPage);
+  await press(user, /Paste rows/);
+  await user.type(
+    screen.getByRole("textbox", { name: "Rows" }),
+    "2\twriter\tOther Pen\tBo Sample",
+  );
+  session.ended = true;
+  await press(user, "Save rows");
+  expect(await toasted()).toMatch(/^Not saved: you're signed out/);
+
+  session.ended = false;
+  await press(user, "Save rows");
+  await waitFor(() => expect(realNamesIn(board)).toEqual(["Bo Sample"]));
+});

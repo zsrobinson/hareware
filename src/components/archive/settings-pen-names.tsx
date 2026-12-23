@@ -5,6 +5,7 @@
 */
 
 import { ClipboardPasteIcon, XIcon } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useRef, useState } from "react";
 import { FieldActions, FieldRow, FieldRows } from "~/components/field-row";
 import { Button } from "~/components/ui/button";
@@ -15,8 +16,22 @@ import {
   type ArticleOverride,
   type UnscopedPenName,
 } from "~/lib/credits/archive";
+import {
+  creditChanges,
+  distinct,
+  peopleAt,
+  undone,
+  type Wanted,
+} from "~/lib/credits/changes";
 import { ROLE_NAMES, ROLES, type Role } from "~/lib/credits/labels";
-import { same, type BylineOn } from "~/lib/credits/sheet";
+import type { SheetPayload } from "~/lib/credits/load";
+import {
+  creditKey,
+  same,
+  type CreditChange,
+  type Named,
+} from "~/lib/credits/sheet";
+import { SHEET_KEY } from "./archive-data";
 import { useTrail } from "./archive-shell";
 import { articleHref } from "./open-row";
 import { useRemovals } from "./removals";
@@ -24,12 +39,7 @@ import { useEdit } from "./use-edit";
 import { LIST, ROW, RowButtons, Section } from "./settings-section";
 
 const overrideKey = (o: ArticleOverride) =>
-  [
-    o.postId,
-    o.role,
-    o.byline ? bylineKey(o.byline) : "",
-    bylineKey(o.realName),
-  ].join("|");
+  `${creditKey(o.postId, o.role, o.byline)}|${bylineKey(o.realName)}`;
 
 /**
  * Every row the Sheet holds, each for one article: who a byline is there, or
@@ -44,6 +54,7 @@ export function PenNames({
   reloadButton: React.ReactNode;
 }) {
   const trail = useTrail();
+  const queryClient = useQueryClient();
   const [pasting, setPasting] = useState(false);
   /* where focus goes once a pasted list is saved and its box has gone */
   const pasteButton = useRef<HTMLButtonElement>(null);
@@ -56,53 +67,40 @@ export function PenNames({
 
   const remove = (o: ArticleOverride) => {
     const where = `“${o.title ?? `article ${o.postId}`}”`;
-    /* the rows for one article and role, which is what a save replaces */
-    const here = (rows: ArticleOverride[]) =>
-      rows.filter((x) => x.postId === o.postId && x.role === o.role);
-
-    if (o.byline) {
-      /* a byline's rows on one article and role, any role included */
-      const mine = (rows: ArticleOverride[]) =>
-        here(rows).filter((x) => x.byline && same(x.byline, o.byline!));
-      const entry = (rows: ArticleOverride[]) => ({
-        kind: "bylines" as const,
-        entries: [
-          {
-            postId: o.postId,
-            role: o.role,
-            byline: o.byline!,
-            realNames: rows.map((x) => x.realName),
-          },
-        ],
-      });
-      removals.remove(o, {
-        done: `Removed “${o.byline}” on ${where}`,
-        restored: `Restored “${o.byline}” on ${where}`,
-        undoLabel: `Undo removing ${o.byline} on ${where}`,
-        edit: (rest) => entry(mine(rest)),
-        undo: (rest) => entry([...mine(rest), o]),
-      });
-    } else {
-      const entries = (rows: ArticleOverride[]) =>
-        rows.map((x) => ({ byline: x.byline, realName: x.realName }));
-      removals.remove(o, {
-        done: `Removed “${o.realName}” from ${where}`,
-        restored: `Restored “${o.realName}” on ${where}`,
-        undoLabel: `Undo removing ${o.realName} from ${where}`,
-        edit: (rest) => ({
-          kind: "article-credits",
-          postId: o.postId,
-          role: o.role!,
-          entries: entries(here(rest)),
-        }),
-        undo: (rest) => ({
-          kind: "article-credits",
-          postId: o.postId,
-          role: o.role!,
-          entries: entries([...here(rest), o]),
-        }),
-      });
-    }
+    const here = () => {
+      /* as last read, not as drawn: another row behind this byline may have
+         been removed or put back just before */
+      const now = queryClient.getQueryData<SheetPayload>(SHEET_KEY)?.sheet;
+      return peopleAt(
+        now?.status === "read" ? now.overrides : archive.overrides,
+        o,
+      );
+    };
+    const change = (was: Named[], now: Named[]) => ({
+      kind: "credits" as const,
+      changes: [{ postId: o.postId, role: o.role, byline: o.byline, was, now }],
+    });
+    const isIt = (person: Named) => same(person.realName, o.realName);
+    const [what, on] = o.byline ? [o.byline, "on"] : [o.realName, "from"];
+    removals.remove(o, {
+      done: `Removed “${what}” ${on} ${where}`,
+      restored: `Restored “${what}” on ${where}`,
+      undoLabel: `Undo removing ${what} ${on} ${where}`,
+      edit: () => {
+        const was = here();
+        return change(
+          was,
+          was.filter((person) => !isIt(person)),
+        );
+      },
+      undo: () => {
+        const was = here();
+        return change(was, [
+          ...was.filter((person) => !isIt(person)),
+          { realName: o.realName, note: o.note },
+        ]);
+      },
+    });
   };
 
   return (
@@ -255,96 +253,24 @@ function parsePasted(text: string, archive: Archive): Pasted[] {
     });
 }
 
-/**
- * The edit pasted rows make, and the one that undoes it: one entry per
- * byline, article and role, naming everyone pasted for it. A row the article
- * already has for any role is split into explicit roles first, so it does not
- * stand beside the pasted ones.
- */
-function pastedEdits(rows: Row[], archive: Archive) {
-  const entries = new Map<string, BylineOn>();
-  const keyOf = (postId: number, role: Role | null, byline: string) =>
-    [postId, role ?? "", bylineKey(byline)].join("|");
-  const put = (entry: BylineOn) =>
-    entries.set(keyOf(entry.postId, entry.role, entry.byline), entry);
-
-  for (const row of rows) {
-    const anyRole = archive.overrides.filter(
-      (o) =>
-        o.postId === row.postId &&
-        o.role === null &&
-        o.byline &&
-        same(o.byline, row.byline),
-    );
-    if (
-      anyRole.length > 0 &&
-      !entries.has(keyOf(row.postId, null, row.byline))
-    ) {
-      put({
-        postId: row.postId,
-        role: null,
-        byline: row.byline,
-        realNames: [],
-      });
-      const article = archive.articles.find((a) => a.id === row.postId)!;
-      for (const c of article.credits)
-        if (
-          c.bylines.some((b) => same(b, row.byline)) &&
-          !entries.has(keyOf(row.postId, c.role, row.byline))
-        )
-          put({
-            postId: row.postId,
-            role: c.role,
-            byline: row.byline,
-            /* with whoever that role already names on its own */
-            realNames: [
-              ...archive.overrides
-                .filter(
-                  (o) =>
-                    o.postId === row.postId &&
-                    o.role === c.role &&
-                    o.byline &&
-                    same(o.byline, row.byline),
-                )
-                .map((o) => o.realName),
-              ...anyRole.map((o) => o.realName),
-            ].filter((n, i, all) => all.findIndex((m) => same(m, n)) === i),
-          });
+/* who the pasted rows say each byline is, on each article and role: pasted
+   names replace whatever that byline was there */
+function wantedBy(rows: Row[], archive: Archive): Wanted[] {
+  const byId = new Map(archive.articles.map((a) => [a.id, a]));
+  const wanted = new Map<string, Wanted>();
+  for (const { postId, roles, byline, realName, note } of rows)
+    for (const role of roles) {
+      const key = creditKey(postId, role, byline);
+      const entry = wanted.get(key) ?? {
+        article: byId.get(postId)!,
+        role,
+        byline,
+        people: [],
+      };
+      wanted.set(key, entry);
+      entry.people.push({ realName, ...(note ? { note } : {}) });
     }
-  }
-  /* pasted names replace whatever that byline was in that role */
-  const pasted = new Set<string>();
-  for (const row of rows)
-    for (const role of row.roles) {
-      const key = keyOf(row.postId, role, row.byline);
-      const entry: BylineOn = pasted.has(key)
-        ? entries.get(key)!
-        : { postId: row.postId, role, byline: row.byline, realNames: [] };
-      pasted.add(key);
-      if (!entry.realNames.some((n) => same(n, row.realName)))
-        entry.realNames.push(row.realName);
-      if (row.note) entry.note = row.note;
-      put(entry);
-    }
-
-  const edit = [...entries.values()];
-  const undo = edit.map((e) => {
-    const before = archive.overrides.filter(
-      (o) =>
-        o.postId === e.postId &&
-        o.role === e.role &&
-        o.byline &&
-        same(o.byline, e.byline),
-    );
-    /* the rows' own note comes back with them, when they shared one */
-    const notes = [...new Set(before.map((o) => o.note))];
-    return {
-      ...e,
-      realNames: before.map((o) => o.realName),
-      note: notes.length === 1 ? notes[0] : undefined,
-    };
-  });
-  return { edit, undo, rows: pasted.size };
+  return [...wanted.values()];
 }
 
 /** rows copied from a spreadsheet, checked against the articles before saving */
@@ -363,7 +289,8 @@ function PasteRows({
   const skipped = parsed.filter(
     (p) => "skip" in p && p.skip !== "the header row",
   );
-  const { edit, undo, rows } = pastedEdits(valid, archive);
+  const wanted = wantedBy(valid, archive);
+  const rows = wanted.length;
 
   return (
     <FieldRows>
@@ -415,13 +342,14 @@ function PasteRows({
       <FieldActions>
         <Button
           variant="outline"
-          disabled={edit.length === 0 || save.isPending}
-          onClick={() =>
+          disabled={rows === 0 || save.isPending}
+          onClick={() => {
+            const changes = creditChanges(archive.overrides, wanted);
             save.mutate(
               {
-                edit: { kind: "bylines", entries: edit },
+                edit: { kind: "credits", changes },
                 done: `Saved ${rows} ${rows === 1 ? "row" : "rows"}${skipped.length > 0 ? ` · ${skipped.length} skipped` : ""}`,
-                undo: { kind: "bylines", entries: undo },
+                undo: { kind: "credits", changes: undone(changes) },
               },
               {
                 /* what was skipped stays, to fix and paste again */
@@ -438,8 +366,8 @@ function PasteRows({
                   }
                 },
               },
-            )
-          }
+            );
+          }}
         >
           {save.isPending ? "Saving…" : "Save rows"}
         </Button>
@@ -468,11 +396,16 @@ function Unscoped({ archive }: { archive: Archive }) {
         {archive.unscoped.map((u) => {
           const key = keyOf(u);
           const count = u.targets.length;
-          const restore = {
-            kind: "bylines" as const,
-            entries: [],
-            restore: u.rows,
-          };
+          const roles = [...new Set(u.rows.map((row) => row.role))];
+          const retired = roles.map((role): CreditChange => ({
+            postId: null,
+            role,
+            byline: u.byline,
+            was: u.rows
+              .filter((row) => row.role === role)
+              .map(({ realName, note }) => ({ realName, note })),
+            now: [],
+          }));
           return (
             <li key={key} className="space-y-2 py-1.5 pr-1.5 pl-3">
               <div className="flex min-h-8 items-center gap-x-3">
@@ -504,13 +437,9 @@ function Unscoped({ archive }: { archive: Archive }) {
                     disabled={save.isPending}
                     onClick={() =>
                       save.mutate({
-                        edit: {
-                          kind: "bylines",
-                          entries: [],
-                          retire: u.rows,
-                        },
+                        edit: { kind: "credits", changes: retired },
                         done: `Removed “${u.byline}”`,
-                        undo: restore,
+                        undo: { kind: "credits", changes: undone(retired) },
                       })
                     }
                   >
@@ -534,32 +463,29 @@ function Unscoped({ archive }: { archive: Archive }) {
                       disabled={save.isPending}
                       onClick={() => {
                         /* each role takes the names of the rows meant for it */
-                        const entries = u.targets.flatMap((t) =>
-                          t.roles.map((role) => ({
-                            postId: t.postId,
-                            role,
-                            byline: u.byline,
-                            realNames: u.rows
-                              .filter((r) => r.role === null || r.role === role)
-                              .map((r) => r.realName),
-                          })),
-                        );
+                        const changes = [
+                          ...retired,
+                          ...u.targets.flatMap((t) =>
+                            t.roles.map((role): CreditChange => ({
+                              postId: t.postId,
+                              role,
+                              byline: u.byline,
+                              was: [],
+                              now: distinct(
+                                u.rows
+                                  .filter(
+                                    (r) => r.role === null || r.role === role,
+                                  )
+                                  .map(({ realName }) => ({ realName })),
+                              ),
+                            })),
+                          ),
+                        ];
                         save.mutate(
                           {
-                            edit: {
-                              kind: "bylines",
-                              entries,
-                              retire: u.rows,
-                            },
+                            edit: { kind: "credits", changes },
                             done: `Set “${u.byline}” on ${count} ${count === 1 ? "article" : "articles"}`,
-                            undo: {
-                              kind: "bylines",
-                              entries: entries.map((e) => ({
-                                ...e,
-                                realNames: [],
-                              })),
-                              restore: u.rows,
-                            },
+                            undo: { kind: "credits", changes: undone(changes) },
                           },
                           { onSuccess: () => setShowing(null) },
                         );

@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("Copy table pastes visible columns in the filtered sort order, guarding every cell", async () => {
+test("Copy table pastes the rows as filtered and sorted without a column someone hid, guarding every cell", async () => {
   const user = userEvent.setup();
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {
@@ -24,7 +24,7 @@ test("Copy table pastes visible columns in the filtered sort order, guarding eve
         { accessorKey: "secret", header: "Hidden" },
         { accessorKey: "count", header: "Count" },
       ]}
-      hidden={["secret"]}
+      picked={{ secret: false }}
       sorting={[{ id: "count", desc: true }]}
       data={[
         { name: "Hidden Person", secret: "private", count: 3 },
@@ -80,4 +80,55 @@ test("a facet's button says its choice, and nothing left to copy cannot be copie
     expect(
       screen.getByRole<HTMLButtonElement>("button", { name }).disabled,
     ).toBe(true);
+});
+
+test("a narrow table leaves its lesser columns out of view, never out of a copy", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const table = (sort: string) => (
+    <DataTable
+      csv="invented"
+      columns={["name", "a", "b", "c"].map((id) => ({
+        id,
+        accessorKey: id,
+        header: id,
+        size: 100,
+      }))}
+      drop={["c", "b", "a"]}
+      picked={{ b: false }}
+      sorting={[{ id: sort, desc: false }]}
+      data={[{ name: "Ada Example", a: 1, b: 2, c: 3 }]}
+    />
+  );
+  const shown = () =>
+    screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+
+  width.mockReturnValue(320);
+  const view = render(table("name"));
+  expect(shown()).toEqual(["name", "a", "c"]);
+  width.mockReturnValue(220);
+  view.rerender(table("name"));
+  expect(shown()).toEqual(["name", "a"]);
+  /* what it is sorted by stays, and the next goes instead */
+  view.rerender(table("c"));
+  expect(shown()).toEqual(["name", "c"]);
+
+  await user.click(screen.getByRole("button", { name: /^Copy table/ }));
+  /* c or a is only out of room; b was hidden by hand */
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith("name\ta\tc\nAda Example\t1\t3"),
+  );
+  width.mockRestore();
 });

@@ -26,7 +26,7 @@ import {
   DownloadIcon,
   XIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ACTION_LABEL, CopyTextButton } from "~/components/copy-button";
 import { toCsv, toTsv } from "~/lib/csv";
 import { cn } from "~/lib/utils";
@@ -135,8 +135,9 @@ type Props<T> = {
   caption?: ReactNode;
   empty?: string;
   /**
-   * when set, Download CSV exports what is currently on screen, named this
-   * plus a date and `.csv`
+   * when set, Download CSV exports the rows as filtered and sorted, named
+   * this plus a date and `.csv`, with every column but those someone hid:
+   * a narrow screen leaves columns out of the table, not out of the file
    */
   csv?: string;
   /**
@@ -156,6 +157,11 @@ type Props<T> = {
    * cut a value off at its edge
    */
   hidden?: string[];
+  /**
+   * columns left out one by one, in this order, until the rest fit the
+   * table's own width by their `size`: each has an `id` and one. Never the one it is sorted by
+   */
+  drop?: string[];
   /** what someone chose in the Columns menu, when the page keeps it (to
       copy what is on screen); the table's own otherwise */
   picked?: VisibilityState;
@@ -175,6 +181,24 @@ const headerOf = <T,>(column: Column<T, unknown>): string => {
   );
 };
 
+/* the table's box, and how wide it is once laid out (never, in a test) */
+function useBoxWidth(on: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(Infinity);
+  /* on every render too, so what a panel opening leaves out is gone before
+     the page is painted */
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!on || !element) return;
+    const measure = () => setWidth(element.clientWidth || Infinity);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  });
+  return [box, width] as const;
+}
+
 export function DataTable<T>({
   columns,
   data,
@@ -189,6 +213,7 @@ export function DataTable<T>({
   sorting: kept,
   onSortingChange: keep,
   hidden = [],
+  drop = [],
   picked: held,
   onPickedChange: hold,
   columnsChanged,
@@ -200,8 +225,21 @@ export function DataTable<T>({
      moves with the width, so it is laid under the choices rather than kept */
   const [unheld, setUnheld] = useState<VisibilityState>({});
   const picked = held ?? unheld;
+  const [box, width] = useBoxWidth(drop.length > 0);
+  const sizes = new Map(
+    columns
+      .filter(({ id }) => !hidden.includes(id!) && picked[id!] !== false)
+      .map(({ id, size }) => [id!, size ?? 0]),
+  );
+  let needed = [...sizes.values()].reduce((sum, size) => sum + size, 0);
+  const dropped = drop.filter((id) => {
+    if (needed <= width || !sizes.has(id)) return false;
+    if (picked[id] || id === sorting[0]?.id) return false;
+    needed -= sizes.get(id)!;
+    return true;
+  });
   const columnVisibility: VisibilityState = {
-    ...Object.fromEntries(hidden.map((id) => [id, false])),
+    ...Object.fromEntries([...hidden, ...dropped].map((id) => [id, false])),
     ...picked,
   };
   const [search, setSearch] = useState("");
@@ -232,10 +270,11 @@ export function DataTable<T>({
     initialState: { pagination: { pageSize: 25 } },
   });
 
-  /* what is on screen: `getSortedRowModel()` is filtered and sorted but not
-     paginated, and only visible columns are written */
+  /* `getSortedRowModel()` is filtered and sorted but not paginated */
   function exportMatrix() {
-    const shown = table.getVisibleLeafColumns();
+    const shown = table
+      .getAllLeafColumns()
+      .filter((column) => picked[column.id] !== false);
     const rows = table.getSortedRowModel().rows;
     const headers = shown.map(headerOf);
     const body = rows.map((row) =>
@@ -432,8 +471,9 @@ export function DataTable<T>({
       {placed}
       {top}
 
-      <div className="overflow-x-auto rounded-lg border">
-        <Table>
+      <div ref={box} className="overflow-x-auto rounded-lg border">
+        {/* words after a column of numbers keep clear of its digits */}
+        <Table className="[&_tr>:has(>.text-right,>.justify-end)+:not(:has(>.text-right,>.justify-end,>.ml-auto))]:pl-6">
           <TableHeader>
             {table.getHeaderGroups().map((group) => (
               <TableRow key={group.id} className="hover:bg-transparent">

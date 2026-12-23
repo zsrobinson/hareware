@@ -2,13 +2,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { buildArchive, type SourcePost } from "~/lib/credits/archive";
 import type { Edit } from "~/lib/credits/edits";
 import { DEFAULT_LABELS } from "~/lib/credits/labels";
 import type { Named, Override } from "~/lib/credits/sheet";
-import { ArticlePanel } from "./articles";
+import { ArticlePanel, type Drafts } from "./articles";
 import { PenNames } from "./settings-pen-names";
 
 /* invented names only: what the Sheet maps is private */
@@ -69,16 +69,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const panel = (overrides: Override[], index = 2) => {
-  const archive = archiveOf(overrides);
-  return renderWith(
+function Panel({ archive }: { archive: ReturnType<typeof archiveOf> }) {
+  const [drafts, setDrafts] = useState<Drafts>({});
+  return (
     <ArticlePanel
-      article={archive.articles[index]!}
+      article={archive.articles[2]!}
       archive={archive}
+      drafts={drafts}
+      setDrafts={setDrafts}
       onClose={() => {}}
-    />,
+    />
   );
-};
+}
+const panel = (overrides: Override[]) =>
+  renderWith(<Panel archive={archiveOf(overrides)} />);
 
 /* one byline on one article, and who it was and is */
 const change = (

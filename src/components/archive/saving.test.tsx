@@ -305,6 +305,28 @@ test("a role's form takes no more names while it saves, as it starts afresh afte
   await screen.findByText(/^Saved who wrote/);
 });
 
+test("names chosen and not saved are still there when the article is opened again", async () => {
+  const board = await stubBoard({ posts, tabs: names(ADA) });
+  const user = open("/articles?open=2", ArticlesPage);
+  await press(user, "Ada Example");
+
+  await press(user, "Older headline");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull(),
+  );
+  await press(user, "Shared headline");
+  await press(user, "Save");
+  const saved = await screen.findByText(/^Saved who wrote/);
+  expect(realNamesIn(board)).toEqual(["Ada Example", "Ada Example"]);
+
+  /* and saved, they are not a draft to come back on Undo */
+  await user.click(
+    within(saved.closest("li")!).getByRole("button", { name: "Undo" }),
+  );
+  await screen.findByText("Undone");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
 /* ---- when something fails ------------------------------------------------- */
 
 test.each([

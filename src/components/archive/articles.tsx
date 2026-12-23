@@ -7,7 +7,15 @@ import {
   UserRoundPlusIcon,
   XIcon,
 } from "lucide-react";
-import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useId,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { DataTable, sortable } from "~/components/data-table";
 import { FieldNote, FieldRow, FieldRows } from "~/components/field-row";
 import { SidePanel, useIsPhone } from "~/components/panel";
@@ -295,6 +303,8 @@ function Articles({
     ? [{ id: "date", desc: true }]
     : held.filter((by) => columns.some((column) => column.id === by.id));
 
+  /* names chosen and not yet saved wait for their article to be opened again */
+  const [drafts, setDrafts] = useState<Drafts>({});
   const article = editing
     ? archive.articles.find((a) => a.id === editing)
     : undefined;
@@ -344,6 +354,8 @@ function Articles({
             key={article.id}
             article={article}
             archive={archive}
+            drafts={drafts}
+            setDrafts={setDrafts}
             onClose={openRow.close}
           />
         </RowDetails>
@@ -352,13 +364,21 @@ function Articles({
   );
 }
 
+/** who each byline counts as, and who is added, as a role's form has them */
+type Draft = { renamed: Record<string, string[]>; added: string[] };
+export type Drafts = Record<string, Draft | undefined>;
+
 export function ArticlePanel({
   article,
   archive,
+  drafts,
+  setDrafts,
   onClose,
 }: {
   article: ArchiveArticle;
   archive: Archive;
+  drafts: Drafts;
+  setDrafts: Dispatch<SetStateAction<Drafts>>;
   onClose: () => void;
 }) {
   const everyone = useMemo(
@@ -394,20 +414,25 @@ export function ArticlePanel({
         </div>
       </div>
       {archive.sheet.status !== "read" && <CannotEdit what="Who made this" />}
-      {(archive.sheet.status === "read" ? ROLES : []).map((role) => (
-        <RoleEditor
-          /* a save changes the contributors, which starts the form afresh */
-          key={`${article.id}-${role}-${JSON.stringify(
-            article.credits
-              .filter((c) => c.role === role)
-              .map((c) => c.contributors),
-          )}`}
-          article={article}
-          role={role}
-          everyone={everyone}
-          archive={archive}
-        />
-      ))}
+      {(archive.sheet.status === "read" ? ROLES : []).map((role) => {
+        /* a save changes the contributors, which starts the form afresh */
+        const key = `${article.id}-${role}-${JSON.stringify(
+          article.credits
+            .filter((c) => c.role === role)
+            .map((c) => c.contributors),
+        )}`;
+        return (
+          <RoleEditor
+            key={key}
+            article={article}
+            role={role}
+            everyone={everyone}
+            archive={archive}
+            draft={drafts[key]}
+            setDraft={(draft) => setDrafts((all) => ({ ...all, [key]: draft }))}
+          />
+        );
+      })}
     </SidePanel>
   );
 }
@@ -461,11 +486,16 @@ function RoleEditor({
   role,
   everyone,
   archive,
+  draft,
+  setDraft,
 }: {
   article: ArchiveArticle;
   role: Role;
   everyone: string[];
   archive: Archive;
+  /** what was chosen here and not saved, if anything */
+  draft: Draft | undefined;
+  setDraft: (draft: Draft | undefined) => void;
 }) {
   const save = useEdit();
   const ids = useId();
@@ -474,7 +504,7 @@ function RoleEditor({
   const people = credits.flatMap((c) => c.contributors);
 
   /* what this article's own rows say now, as the form's starting point */
-  const initial = {
+  const initial: Draft = {
     renamed: Object.fromEntries(
       printed.map((byline) => [
         byline,
@@ -489,19 +519,16 @@ function RoleEditor({
       .filter((p) => p.source === "article" && !p.byline)
       .map((p) => p.name),
   };
-  const [renamed, setRenamed] = useState<Record<string, string[]>>(
-    initial.renamed,
-  );
-  const [added, setAdded] = useState<string[]>(initial.added);
+  const { renamed, added } = draft ?? initial;
+  const setRenamed = (next: Draft["renamed"]) =>
+    setDraft({ renamed: next, added });
+  const setAdded = (next: string[]) => setDraft({ renamed, added: next });
   const changed =
     JSON.stringify({ renamed, added }) !== JSON.stringify(initial);
-  const revert = () => {
-    setRenamed(initial.renamed);
-    setAdded(initial.added);
-  };
+  const revert = () => setDraft(undefined);
   /* writes the bylines this form changes, and the people it adds if those
      changed, each with who it was; the role's other rows are not its own */
-  const write = (to: typeof initial, done: string) => {
+  const write = async (to: Draft, done: string) => {
     const named = (names: string[] = []) =>
       names
         .filter((name) => name.trim())
@@ -523,11 +550,16 @@ function RoleEditor({
     ]);
     /* only an empty row was added */
     if (changes.length === 0) return revert();
-    save.mutate({
-      edit: { kind: "credits", changes },
-      done,
-      undo: { kind: "credits", changes: undone(changes) },
-    });
+    try {
+      await save.mutateAsync({
+        edit: { kind: "credits", changes },
+        done,
+        undo: { kind: "credits", changes: undone(changes) },
+      });
+      revert();
+    } catch {
+      /* said by useEdit; what was chosen stays, to save again */
+    }
   };
 
   if (printed.length === 0 && added.length === 0 && role === "other")
@@ -684,7 +716,7 @@ function RoleEditor({
             <Button
               disabled={save.isPending}
               onClick={() =>
-                write({ renamed, added }, SAVED[role](article.title))
+                void write({ renamed, added }, SAVED[role](article.title))
               }
             >
               {save.isPending ? "Saving…" : "Save"}
@@ -702,7 +734,7 @@ function RoleEditor({
               className={cn(QUIET, "text-muted-foreground/80")}
               disabled={save.isPending}
               onClick={() =>
-                write(
+                void write(
                   { renamed: {}, added: [] },
                   `“${article.title}” is back to its printed bylines`,
                 )

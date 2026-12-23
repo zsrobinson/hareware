@@ -133,21 +133,6 @@ function useFoldedSidebar() {
   }, []);
 }
 
-/** whether a table beside a side panel keeps all its columns: past the
-    width where the folded sidebar leaves it its usual room */
-export function useRoomBesidePanel(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(WIDE);
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
-}
-const WIDE = "(min-width: 1280px)";
-
 /* the layout's slot beside <main>; null on a page without the layout. It is
    static html, so it never changes under a mounted island */
 const noSubscription = () => () => {};

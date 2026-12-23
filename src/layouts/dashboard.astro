@@ -28,10 +28,6 @@ const { title, width = "wide", heading = true } = Astro.props;
    so its actions sit at the same edge on every page */
 const frame = width === "full" ? WIDTHS.full : WIDTHS.wide;
 const pathname = pagePath(Astro.url.pathname);
-
-/* every page is prerendered (ADR 0012), so the sidebar is drawn open and the
-   script below applies shadcn's sidebar_state cookie */
-const collapsed = false;
 ---
 
 <html lang="en">
@@ -81,9 +77,32 @@ const collapsed = false;
     <div
       id="shell"
       class="group/shell relative flex w-full max-md:overflow-x-clip md:h-svh md:overflow-hidden"
-      data-state={collapsed ? "collapsed" : "expanded"}
+      data-state="expanded"
       style="--sidebar-width: 15rem; --sidebar-width-icon: 3.25rem"
     >
+      {
+        /* every page is prerendered (ADR 0012), so its html says the sidebar
+           is open. This folds it from the sidebar_state cookie before it is
+           first drawn: here as the page is parsed, and on the next page's
+           document before ClientRouter swaps it in. Any later and a folded
+           sidebar opens and folds again on every page */
+      }
+      <script is:inline>
+        (() => {
+          const fold = (page) => {
+            const shell = page.getElementById("shell");
+            if (
+              shell &&
+              /(?:^|;\s*)sidebar_state=false(?:;|$)/.test(document.cookie)
+            )
+              shell.dataset.state = "collapsed";
+          };
+          fold(document);
+          document.addEventListener("astro:before-swap", (event) =>
+            fold(event.newDocument),
+          );
+        })();
+      </script>
       <AppSidebar
         pathname={pathname}
         returnTo={`${pathname}${Astro.url.search}`}
@@ -146,7 +165,8 @@ const collapsed = false;
                 /* on a phone the row folds away when it holds only the
                    hidden h1 and actions a phone hides */
                 heading && (
-                  <div class="mb-6 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2 max-md:mb-4 max-md:min-h-0 max-md:not-has-[#page-actions>:not(.max-md\:hidden)]:mb-0">
+                  /* a container, so its actions shorten beside a panel too */
+                  <div class="@container/title mb-6 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2 max-md:mb-4 max-md:min-h-0 max-md:not-has-[#page-actions>:not(.max-md\:hidden)]:mb-0">
                     {/* the bar above names the page on a phone */}
                     <h1 class="text-2xl font-semibold tracking-tight max-md:sr-only">
                       {title}
@@ -154,7 +174,7 @@ const collapsed = false;
                     {/* Reload, Download CSV: what acts on the whole page */}
                     <div
                       id="page-actions"
-                      class="flex flex-wrap items-center gap-2 empty:hidden md:ml-auto"
+                      class="flex flex-wrap items-center gap-2 empty:hidden md:ml-auto @max-[24rem]/title:gap-1"
                     >
                       <slot name="actions" />
                     </div>
@@ -182,20 +202,6 @@ const collapsed = false;
          re-executed module binding it twice */
       const KEY = "__hwSidebarToggle";
 
-      /* prerendered pages always say expanded until this reads the cookie */
-      function sync() {
-        const shell = document.getElementById("shell");
-        if (!shell) return;
-
-        const open = !/(?:^|;\s*)sidebar_state=false(?:;|$)/.test(
-          document.cookie,
-        );
-        shell.dataset.state = open ? "expanded" : "collapsed";
-      }
-
-      sync();
-      document.addEventListener("astro:page-load", sync);
-
       if (!(KEY in window)) {
         Object.assign(window, { [KEY]: true });
 
@@ -209,7 +215,7 @@ const collapsed = false;
           const open = shell.dataset.state !== "collapsed";
           shell.dataset.state = open ? "collapsed" : "expanded";
 
-          /* read back by the server on the next full load */
+          /* read back as the next page is parsed */
           document.cookie = `sidebar_state=${!open}; path=/; max-age=${
             60 * 60 * 24 * 7
           }; samesite=lax`;

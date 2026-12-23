@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("Copy table pastes visible columns in the filtered sort order, guarding every cell", async () => {
+test("Copy table pastes the rows as filtered and sorted without a column someone hid, guarding every cell", async () => {
   const user = userEvent.setup();
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {
@@ -24,7 +24,7 @@ test("Copy table pastes visible columns in the filtered sort order, guarding eve
         { accessorKey: "secret", header: "Hidden" },
         { accessorKey: "count", header: "Count" },
       ]}
-      hidden={["secret"]}
+      picked={{ secret: false }}
       sorting={[{ id: "count", desc: true }]}
       data={[
         { name: "Hidden Person", secret: "private", count: 3 },
@@ -43,4 +43,92 @@ test("Copy table pastes visible columns in the filtered sort order, guarding eve
       "Name\tCount\nAda Example\t2\n'=Example\t1",
     ),
   );
+});
+
+test("a facet's button says its choice, and nothing left to copy cannot be copied", async () => {
+  const user = userEvent.setup();
+  render(
+    <DataTable
+      csv="invented"
+      columns={[
+        { accessorKey: "name", header: "Name" },
+        {
+          accessorKey: "outcome",
+          header: "Outcome",
+          filterFn: (row, id, value: string[]) =>
+            value.includes(row.getValue(id)),
+        },
+      ]}
+      facets={[{ id: "outcome", label: "Outcome" }]}
+      data={[
+        { name: "Ada Example", outcome: "Failed" },
+        { name: "Bo Sample", outcome: "Announced" },
+      ]}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "Outcome" }));
+  await user.click(
+    await screen.findByRole("menuitemcheckbox", { name: "Failed" }),
+  );
+  await user.keyboard("{Escape}");
+  expect(
+    await screen.findByRole("button", { name: "Outcome: Failed" }),
+  ).toBeTruthy();
+
+  await user.type(screen.getByRole("searchbox"), "Nobody at all");
+  for (const name of [/^Copy table/, "Download CSV"])
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name }).disabled,
+    ).toBe(true);
+});
+
+test("a narrow table leaves its lesser columns out of view, never out of a copy", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const table = (sort: string) => (
+    <DataTable
+      csv="invented"
+      columns={["name", "a", "b", "c"].map((id) => ({
+        id,
+        accessorKey: id,
+        header: id,
+        size: 100,
+      }))}
+      drop={["c", "b", "a"]}
+      picked={{ b: false }}
+      sorting={[{ id: sort, desc: false }]}
+      data={[{ name: "Ada Example", a: 1, b: 2, c: 3 }]}
+    />
+  );
+  const shown = () =>
+    screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+
+  width.mockReturnValue(320);
+  const view = render(table("name"));
+  expect(shown()).toEqual(["name", "a", "c"]);
+  width.mockReturnValue(220);
+  view.rerender(table("name"));
+  expect(shown()).toEqual(["name", "a"]);
+  /* what it is sorted by stays, and the next goes instead */
+  view.rerender(table("c"));
+  expect(shown()).toEqual(["name", "c"]);
+
+  await user.click(screen.getByRole("button", { name: /^Copy table/ }));
+  /* c or a is only out of room; b was hidden by hand */
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith("name\ta\tc\nAda Example\t1\t3"),
+  );
+  width.mockRestore();
 });

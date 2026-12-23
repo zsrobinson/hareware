@@ -57,8 +57,9 @@ export function FieldRow({
   action?: ReactNode;
   /** a short control that stays beside its label on a phone */
   inline?: boolean;
-  /** for a tall control (a textarea, an image): label at its top */
-  top?: boolean;
+  /** for a tall control (a textarea, an image): label at its top, or on the
+      first line of small buttons that may wrap */
+  top?: boolean | "chips";
   /** the control takes the label's column too, where the icon says what it
       is; the label is for a screen reader */
   wide?: boolean;
@@ -69,13 +70,14 @@ export function FieldRow({
       className={cn(
         "grid grid-cols-[1rem_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5",
         COLUMNS[width][action ? "action" : "plain"],
-        top ? "items-start" : "items-center",
+        /* stacked on a phone, the label's line is its own whatever is under it */
+        top ? "items-center sm:items-start" : "items-center",
       )}
     >
       <span
         className={cn(
           "text-muted-foreground flex [&_svg]:size-4",
-          top && "sm:pt-2",
+          top && (top === "chips" ? "sm:pt-1.5" : "sm:pt-2"),
         )}
         aria-hidden="true"
       >
@@ -85,7 +87,7 @@ export function FieldRow({
         htmlFor={htmlFor}
         className={cn(
           "text-sm font-medium",
-          top && "sm:pt-1.5",
+          top && (top === "chips" ? "sm:pt-1" : "sm:pt-1.5"),
           wide && "sr-only",
         )}
       >

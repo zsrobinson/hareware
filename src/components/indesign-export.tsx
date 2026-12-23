@@ -29,12 +29,14 @@ import { Reading } from "./read-state";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
+import { RecentArticles } from "./recent-articles";
+import { pageOf } from "~/lib/services/wordpress/urls";
 import { useArticleFromAddress } from "./use-article";
 
 type Article = Awaited<ReturnType<typeof scrapeArticle>>;
 
 export function InDesignExport() {
-  const { typed, reading, article, error } = useArticleFromAddress();
+  const { params, typed, reading, article, error } = useArticleFromAddress();
 
   return (
     <div className="space-y-6">
@@ -49,6 +51,10 @@ export function InDesignExport() {
       {reading && <Reading>Reading the article…</Reading>}
 
       {article && <Fields article={article} />}
+
+      {!reading && !article && (
+        <RecentArticles action="/magazine" page={pageOf(params)} />
+      )}
     </div>
   );
 }
@@ -190,7 +196,8 @@ function Copyable({
           id={id}
           value={value}
           rows={2}
-          className="min-h-0 resize-none"
+          /* one line is as high as an input; it grows with the text */
+          className="min-h-8 resize-none py-[3px] md:py-[5px]"
           readOnly
         />
       ) : (

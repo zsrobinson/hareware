@@ -435,7 +435,7 @@ export function PriceChart({
       )}
 
       <Collapsible>
-        <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-xs font-medium">
+        <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group -my-1 flex items-center gap-1 py-1 text-xs font-medium">
           <ChevronRightIcon className="size-3.5 transition-transform group-data-[panel-open]:rotate-90" />
           Every price
         </CollapsibleTrigger>

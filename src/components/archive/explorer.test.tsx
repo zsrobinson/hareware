@@ -208,6 +208,14 @@ test("the one Reset takes back every change, filters and view alike", async () =
   ).toBeNull();
 });
 
+test("a filter's button says what it is set to, not only what it filters", async () => {
+  window.history.replaceState(null, "", "/articles");
+  render(<ArticlesPage />);
+  expect(
+    await screen.findByRole("button", { name: "Sections: All sections" }),
+  ).toBeTruthy();
+});
+
 test("a chart of one series names its count for what it is", async () => {
   window.history.replaceState(null, "", "/articles?view=sections");
   const user = userEvent.setup();

@@ -11,6 +11,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
+import { ACTION_LABEL } from "~/components/copy-button";
 import { Button } from "~/components/ui/button";
 import {
   Collapsible,
@@ -1493,6 +1494,15 @@ function TimeChart({
             return (
               <g key={category.key} pointerEvents="none">
                 {/* faded where the period is not whole, as its legend entry says */}
+                {partial.has(category.key) &&
+                  segments.map((segment) => (
+                    /* or the gridlines show through it */
+                    <path
+                      key={segment.key}
+                      d={segment.d}
+                      className="fill-background"
+                    />
+                  ))}
                 {segments.map((segment) => (
                   <path
                     key={segment.key}
@@ -1514,7 +1524,14 @@ function TimeChart({
                     x={cx(index)}
                     y={y(capOf(category.key)) - 6}
                     textAnchor="middle"
-                    className="fill-muted-foreground text-xs tabular-nums"
+                    /* outlined, so no gridline runs through it */
+                    strokeWidth={4}
+                    className={cn(
+                      "fill-muted-foreground text-xs tabular-nums [paint-order:stroke]",
+                      active === index || chosen === index
+                        ? "stroke-muted"
+                        : "stroke-background",
+                    )}
                   >
                     {plot.figure(category.key, null, total)}
                   </text>
@@ -2252,10 +2269,11 @@ function NumbersTable({
           <Button
             variant="outline"
             className="bg-background"
+            title="Download CSV"
             onClick={download}
           >
             <DownloadIcon />
-            Download CSV
+            <span className={ACTION_LABEL}>Download CSV</span>
           </Button>
         }
       />

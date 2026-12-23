@@ -735,7 +735,7 @@ function Freshness({
     <span className="flex items-center gap-1 last:-mr-2">
       <span
         className={cn(
-          "text-muted-foreground text-xs leading-tight",
+          "text-muted-foreground text-xs leading-tight in-[#page-actions]:@max-[24rem]/title:sr-only",
           compact && "sr-only",
         )}
         role="status"
@@ -743,10 +743,16 @@ function Freshness({
       >
         <span className={cn(checkFailed && amber)}>{own}</span>
         {read && (
-          <>
+          <span
+            className={
+              read.warn
+                ? amber
+                : "in-[#page-actions]:@max-[29rem]/title:sr-only"
+            }
+          >
             {" · "}
-            <span className={cn(read.warn && amber)}>{read.text}</span>
-          </>
+            {read.text}
+          </span>
         )}
       </span>
       <Button
@@ -980,7 +986,9 @@ function FilterBar({
       .length;
 
   const search = (
-    <div className="relative min-w-0 flex-1 sm:min-w-24 @2xl:min-w-36">
+    /* where only Customize would wrap, the search takes the first line
+       instead, and the rest share the next */
+    <div className="relative min-w-0 flex-1 sm:min-w-24 @min-[27.5rem]:@max-[38rem]:group-has-[[data-view-filters]:empty]/filters:basis-full @2xl:min-w-36">
       <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 z-10 size-4 -translate-y-1/2" />
       <ArchiveSearch
         archive={archive}
@@ -1161,14 +1169,14 @@ function FilterBar({
     <div className="@container">
       <section
         aria-label="Filters"
-        className="flex flex-wrap items-center gap-2 @max-2xl:gap-1"
+        className="group/filters flex flex-wrap items-center gap-2 @max-2xl:gap-1"
       >
         {search}
         {time}
         {range}
         {sections}
         {roles}
-        <div ref={filtersSlot} className="contents" />
+        <div ref={filtersSlot} data-view-filters className="contents" />
         {/* last of the filters, since it clears them all; beside a panel,
             its icon alone, as Columns is. A page of views has its one
             Reset instead, by its tabs */}
@@ -1186,7 +1194,13 @@ function FilterBar({
         {/* the view's own controls, set apart from the filters */}
         <div
           ref={toolbarSlot}
-          className="flex items-center gap-2 border-l pl-2 empty:hidden @max-2xl:pl-1.5"
+          /* where the row wraps (a custom range's two dates, a tablet) it may
+             start a line, with nothing to divide */
+          className={cn(
+            "flex items-center gap-2 empty:hidden",
+            !range &&
+              "border-l pl-2 @max-[46.5rem]:border-l-0 @max-[46.5rem]:pl-0",
+          )}
         />
       </section>
     </div>
@@ -1283,7 +1297,7 @@ function MultiSelect({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={label}
+        aria-label={`${label}: ${summary}`}
         aria-description={edited ? "changed from the saved view" : undefined}
         render={
           <Button

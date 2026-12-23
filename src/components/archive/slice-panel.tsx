@@ -381,7 +381,7 @@ function Meta({
   return (
     <div className="text-muted-foreground text-xs">
       {formatDate(article.publishedAt)} ·{" "}
-      <SectionName section={article.section} />
+      <SectionName className="ml-0.5" section={article.section} />
       {children && <> · {children}</>}
     </div>
   );

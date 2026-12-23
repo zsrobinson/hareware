@@ -180,7 +180,8 @@ export function OptionsForm({
           <Textarea
             id="title"
             rows={2}
-            className="min-h-0 resize-none"
+            /* one line is as high as the bylines beside it; it grows */
+            className="min-h-8 resize-none py-[3px] md:py-[5px]"
             value={state.title}
             onChange={(e) => state.setTitle(e.target.value)}
           />

@@ -301,6 +301,7 @@ function People({
       <DataTable
         columns={columns}
         data={rows}
+        chosenBy={[filters, only, minimum]}
         empty="Nobody matches these filters."
         csv="people"
         sorting={sorting}

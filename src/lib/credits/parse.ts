@@ -17,6 +17,8 @@ export type CreditLine = {
   printed: string;
   /** the people credited, in order. Empty when nothing in `printed` parsed */
   names: string[];
+  /** what stands where a name would and was not read as one: "cover image" */
+  skipped: string[];
 };
 
 /** a credit paragraph is short; a body paragraph mentioning "By:" is not */
@@ -38,7 +40,7 @@ export function creditLines(texts: string[], labels: Label[]): CreditLine[] {
       label: label.label,
       role: label.role,
       printed,
-      names: names(printed),
+      ...names(printed),
     });
   }
   return lines;
@@ -71,6 +73,15 @@ export function unrecognisedLines(texts: string[], labels: Label[]): string[] {
   );
 }
 
+/* a paragraph's text as it reads: whitespace collapsed, and without the
+   characters nobody can see (a zero-width space, a soft hyphen), which would
+   make a second person of a name pasted with one */
+const asRead = (text: string) =>
+  text
+    .replace(/[\u00ad\u200b\u200e\u200f\u2060\ufeff]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
 /**
  * the text of each `<p>` short enough to be a credit, tags dropped and
  * whitespace collapsed
@@ -78,11 +89,11 @@ export function unrecognisedLines(texts: string[], labels: Label[]): string[] {
 export function paragraphs(html: string): string[] {
   return [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
     .map((match) =>
-      decodeEntities(
-        match[1]!.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""),
-      )
-        .replace(/[\s\u00a0]+/g, " ")
-        .trim(),
+      asRead(
+        decodeEntities(
+          match[1]!.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""),
+        ),
+      ),
     )
     .filter((text) => text && text.length <= MAX_CREDIT_LENGTH);
 }
@@ -155,7 +166,7 @@ export function bodyProse(html: string): {
       walk(child, prose || PROSE.has(tag));
       /* a paragraph holds no block, so its run is its text whole */
       if (tag === "P") {
-        const text = run.replace(/[\s\u00a0]+/g, " ").trim();
+        const text = asRead(run);
         if (text && text.length <= MAX_CREDIT_LENGTH) paragraphs.push(text);
       }
       if (block) end();
@@ -192,8 +203,9 @@ function labelMatcher(labels: Label[]) {
 }
 
 function compileMatcher(labels: Label[]) {
+  /* spaces collapsed, as they are in the paragraphs it is matched to */
   const byKey = new Map(
-    labels.map((label) => [label.label.trim().toLowerCase(), label]),
+    labels.map((label) => [asRead(label.label).toLowerCase(), label]),
   );
   if (byKey.size === 0) return undefined;
 
@@ -214,9 +226,10 @@ function compileMatcher(labels: Label[]) {
  * The people in a printed credit. "Testudo, as told to Seth Buus" credits Seth
  * Buus; "Godzilla (Translated by Joseph Kleinman)" credits Joseph Kleinman;
  * any other parenthesis, and any piece starting in lower case ("cover image"),
- * is not a name.
+ * is not a name. The last may still be someone who writes theirs that way, so
+ * those are `skipped`, to be looked at, rather than dropped.
  */
-export function names(printed: string): string[] {
+export function names(printed: string): Pick<CreditLine, "names" | "skipped"> {
   let text = printed;
 
   const toldTo = /^.*?,?\s+as told to\s+(.+)$/i.exec(text);
@@ -225,10 +238,17 @@ export function names(printed: string): string[] {
   const translated = /^.*?\(\s*translated by\s+([^)]+)\)(.*)$/i.exec(text);
   if (translated) text = `${translated[1]}${translated[2]}`;
 
-  text = text.replace(/\([^)]*\)/g, "");
+  text = text
+    .replace(/\([^)]*\)/g, "")
+    /* "Ada Example, Jr." is one person, the one "Ada Example Jr." is */
+    .replace(/,\s*(jr|sr|ii|iii|iv)\b\.?(?=\s*(?:[,;&]|and\b|$))/gi, " $1");
 
   const found: string[] = [];
-  for (const piece of text.split(/;|,|\s+&\s+|\s+and\s+/i)) {
+  const skipped: string[] = [];
+  /* an "&" with no space around it joins two names, but not initials (Q&A) */
+  for (const piece of text.split(
+    /;|,|\s+&\s*|&\s+|(?<=\p{L}{2})&(?=\p{L}{2})|\s+and\s+/iu,
+  )) {
     const name = piece
       .replace(/^\s*and\s+/i, "")
       .replace(/[\s.:*]+$/, "")
@@ -237,8 +257,8 @@ export function names(printed: string): string[] {
 
     /* a name starts with a capital or a digit (7 Orange Crushes); "cover
        image" and "in memoriam for …" do not */
-    if (!/^[\p{Ll}]/u.test(name)) found.push(name);
+    (/^\p{Ll}/u.test(name) ? skipped : found).push(name);
   }
 
-  return found;
+  return { names: found, skipped };
 }

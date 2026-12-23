@@ -306,6 +306,7 @@ function ArticleProblems({
                 problem.kind === "no-colon" ||
                 problem.kind === "unparsed" ||
                 problem.kind === "odd-name" ||
+                problem.kind === "skipped" ||
                 problem.kind === "pen-name-again") && (
                 <span className="text-muted-foreground mt-1 block border-l-2 pl-2 text-[13px] break-words">
                   {problem.detail}

@@ -247,6 +247,16 @@ test("a row with no byline adds someone the article does not print", () => {
   );
 });
 
+test("a name in lower case is not counted, and is reported", () => {
+  const archive = build([
+    post(1, ["Article by: Ada Example and bell sample", "Image Credits: B"]),
+  ]);
+  expect(names(archive)).toEqual(["Ada Example"]);
+  expect(archive.articles[0]!.problems).toEqual([
+    { kind: "skipped", detail: "bell sample" },
+  ]);
+});
+
 test("a row for an article that does not exist is reported, not dropped", () => {
   const archive = build(
     [post(1, ["Article by: A", "Image Credits: B"])],

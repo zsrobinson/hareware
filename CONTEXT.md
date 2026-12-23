@@ -147,9 +147,10 @@ Editorial Board can reach.
 
 Something about a published Article that HareWare cannot read: no writing or
 image credit, a line shaped like a credit that no label matches or that lacks
-its colon, a credit line with no readable name, a "name" that reads like a
-sentence, or no Section. The fix for those is almost always in WordPress, where
-readers see it too. The one answered in HareWare instead is a pen name printed
+its colon, a credit line with no readable name, part of one that is not read as
+a name (a name in lower case, or an aside such as "cover image"), a "name" that
+reads like a sentence, or no Section. The fix for those is almost always in
+WordPress, where readers see it too. The one answered in HareWare instead is a pen name printed
 again with nobody said for it on this Article. Two names a letter apart, like
 "Cleo Dombroksy" and "Cleo Dombrosky", are pointed out alongside, and so are
 names first credited in the last 30 days, in case one is a pen name.

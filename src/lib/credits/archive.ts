@@ -65,6 +65,7 @@ export const PROBLEM_KINDS = {
   "no-colon": "Credit line without a colon",
   unparsed: "Credit line with no name",
   "odd-name": "Name reads like a sentence",
+  skipped: "Not read as a name",
   "pen-name-again": "Pen name used before",
   uncategorized: "No section",
 } as const;
@@ -190,14 +191,16 @@ export function buildArchive(input: {
     const section =
       post.categoryIds.map((id) => categories.get(id)).find(Boolean) ??
       UNCATEGORIZED;
+    const lines = creditLines(post.paragraphs, labels);
+    const rows = byPost.get(post.id) ?? [];
     const credits = resolve(
-      creditLines(post.paragraphs, labels).map((line) => ({
+      lines.map((line) => ({
         role: line.role,
         label: line.label,
         printed: line.printed,
         bylines: line.names,
       })),
-      byPost.get(post.id) ?? [],
+      rows,
     );
 
     return {
@@ -211,14 +214,21 @@ export function buildArchive(input: {
         countWords(creditParagraphs(post.prose.paragraphs, labels).join(" ")),
       views: { status: "unavailable" },
       credits,
-      problems: problemsOf(
-        post.id,
-        section,
-        credits,
-        unrecognisedLines(post.paragraphs, labels),
-        answered,
-        post.publishedAt,
-      ),
+      problems: [
+        ...problemsOf(
+          post.id,
+          section,
+          credits,
+          unrecognisedLines(post.paragraphs, labels),
+          answered,
+          post.publishedAt,
+        ),
+        /* a line with no name at all is a problem of its own */
+        ...lines
+          .filter((line) => line.names.length > 0)
+          .flatMap((line) => line.skipped)
+          .map((detail) => ({ kind: "skipped" as const, detail })),
+      ],
       ...(ignoredPosts.has(post.id)
         ? { ignored: ignoredPosts.get(post.id) }
         : {}),

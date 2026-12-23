@@ -349,6 +349,60 @@ test("names chosen and not saved are still there when the article is opened agai
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
 });
 
+/* ---- where focus goes ----------------------------------------------------- */
+
+const focused = () =>
+  document.activeElement?.getAttribute("aria-label") ??
+  document.activeElement?.textContent;
+
+test("closing a label's form, saved, renamed or cancelled, leaves focus on its Edit button", async () => {
+  const board = await stubBoard({
+    posts,
+    tabs: labels(["By", "writer"], ["Pics by", "image"]),
+  });
+  const user = open("/settings", SettingsPage);
+  await press(user, "Edit By:");
+  await press(user, "Cancel");
+  expect(focused()).toBe("Edit By:");
+
+  await press(user, "Edit By:");
+  await press(user, "Save");
+  await screen.findByText("Saved “By:”");
+  await waitFor(() => expect(focused()).toBe("Edit By:"));
+
+  await press(user, "Edit By:");
+  await user.type(screen.getByDisplayValue("By"), "line");
+  await press(user, "Save");
+  await screen.findByText("Saved “Byline:”");
+  await waitFor(() => expect(focused()).toBe("Edit Byline:"));
+  expect(labelsIn(board)).toEqual(["Byline", "Pics by"]);
+});
+
+test("a role's buttons that go when pressed leave focus on the one that stays", async () => {
+  const board = await stubBoard({ posts, tabs: names(ADA) });
+  const user = open("/articles?open=2", ArticlesPage);
+  const adding = " Add someone not printed";
+  await press(user, "Ada Example");
+  await press(user, "Cancel");
+  expect(focused()).toBe(adding);
+
+  await press(user, "Ada Example");
+  await press(user, "Save");
+  await screen.findByText(/^Saved who wrote/);
+  await waitFor(() => expect(focused()).toBe(adding));
+
+  await user.click(
+    screen.getAllByRole("button", { name: /Add someone not printed/ })[0]!,
+  );
+  await press(user, "Remove this name");
+  expect(focused()).toBe(adding);
+
+  await press(user, /Reset to printed/);
+  await screen.findByText(/back to its printed bylines/);
+  await waitFor(() => expect(focused()).toBe(adding));
+  expect(realNamesIn(board)).toEqual(["Ada Example"]);
+});
+
 /* ---- when something fails ------------------------------------------------- */
 
 test.each([

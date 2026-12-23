@@ -10,6 +10,7 @@ import { ROLE_NAMES, ROLES, type Label, type Role } from "~/lib/credits/labels";
 import { same } from "~/lib/credits/sheet";
 import { CannotEdit } from "./archive-shell";
 import { Choice } from "./choice";
+import { useRefocus } from "./refocus";
 import { useRemovals } from "./removals";
 import { useEdit } from "./use-edit";
 import { LIST, ROW, RowButtons, Section } from "./settings-section";
@@ -23,6 +24,7 @@ export function Labels({ archive }: { archive: Archive }) {
   const removals = useRemovals(archive.labels, (label) =>
     label.label.toLowerCase(),
   );
+  const refocus = useRefocus();
   const used = (label: string) =>
     archive.articles.filter((a) => a.credits.some((c) => same(c.label, label)))
       .length;
@@ -79,6 +81,8 @@ export function Labels({ archive }: { archive: Archive }) {
               busy={save.isPending}
               canEdit={canEdit}
               removeRef={removals.focusBack(key)}
+              editRef={refocus.ref(key)}
+              onClosing={(as) => refocus.to(as.label.toLowerCase())}
               onSave={(next, done) =>
                 save.mutate(
                   {
@@ -105,7 +109,9 @@ function LabelRow({
   busy,
   canEdit,
   onSave,
+  onClosing,
   onRemove,
+  editRef,
   removeRef,
 }: {
   label: Label;
@@ -113,7 +119,10 @@ function LabelRow({
   busy: boolean;
   canEdit: boolean;
   onSave: (label: Label, done: () => void) => void;
+  /** the form is about to give way to the row of this label */
+  onClosing: (as: Label) => void;
   onRemove: () => void;
+  editRef: (element: HTMLElement | null) => void;
   removeRef: (element: HTMLElement | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -127,13 +136,12 @@ function LabelRow({
           onSubmit={(event) => {
             event.preventDefault();
             if (!draft.label.trim()) return;
-            onSave(
-              {
-                ...draft,
-                label: draft.label.trim().replace(/:$/, "").trim(),
-              },
-              () => setEditing(false),
-            );
+            const next = {
+              ...draft,
+              label: draft.label.trim().replace(/:$/, "").trim(),
+            };
+            onClosing(next);
+            onSave(next, () => setEditing(false));
           }}
         >
           <Input
@@ -163,7 +171,10 @@ function LabelRow({
           <Button
             variant="ghost"
             type="button"
-            onClick={() => setEditing(false)}
+            onClick={() => {
+              onClosing(label);
+              setEditing(false);
+            }}
           >
             Cancel
           </Button>
@@ -192,6 +203,7 @@ function LabelRow({
             setEditing(true);
           }}
           onRemove={onRemove}
+          editRef={editRef}
           removeRef={removeRef}
         />
       )}

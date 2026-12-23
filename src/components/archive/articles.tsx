@@ -49,6 +49,7 @@ import {
 import { SectionName } from "./section-name";
 import { EDITED } from "./edited";
 import { ShellTableControls } from "./table-controls";
+import { useRefocus } from "./refocus";
 import { useEdit } from "./use-edit";
 import { COLUMN_NAMES, type ColumnId } from "./views";
 import { ThinViews } from "./views-notes";
@@ -385,6 +386,7 @@ export function ArticlePanel({
     () => [...peopleOf(archive.articles).keys()].sort(),
     [archive],
   );
+  const refocus = useRefocus();
 
   return (
     <SidePanel title={article.title} back="All articles" onClose={onClose}>
@@ -416,20 +418,24 @@ export function ArticlePanel({
       {archive.sheet.status !== "read" && <CannotEdit what="Who made this" />}
       {(archive.sheet.status === "read" ? ROLES : []).map((role) => {
         /* a save changes the contributors, which starts the form afresh */
-        const key = `${article.id}-${role}-${JSON.stringify(
+        const from = `${article.id}-${role}-${JSON.stringify(
           article.credits
             .filter((c) => c.role === role)
             .map((c) => c.contributors),
         )}`;
         return (
           <RoleEditor
-            key={key}
+            key={role}
             article={article}
             role={role}
             everyone={everyone}
             archive={archive}
-            draft={drafts[key]}
-            setDraft={(draft) => setDrafts((all) => ({ ...all, [key]: draft }))}
+            addRef={refocus.ref(role)}
+            onGoing={() => refocus.to(role)}
+            draft={drafts[from]}
+            setDraft={(draft) =>
+              setDrafts((all) => ({ ...all, [from]: draft }))
+            }
           />
         );
       })}
@@ -486,6 +492,8 @@ function RoleEditor({
   role,
   everyone,
   archive,
+  addRef,
+  onGoing,
   draft,
   setDraft,
 }: {
@@ -493,6 +501,10 @@ function RoleEditor({
   role: Role;
   everyone: string[];
   archive: Archive;
+  /** on the one button that is always here */
+  addRef: (element: HTMLElement | null) => void;
+  /** a button pressed is about to go */
+  onGoing: () => void;
   /** what was chosen here and not saved, if anything */
   draft: Draft | undefined;
   setDraft: (draft: Draft | undefined) => void;
@@ -525,7 +537,10 @@ function RoleEditor({
   const setAdded = (next: string[]) => setDraft({ renamed, added: next });
   const changed =
     JSON.stringify({ renamed, added }) !== JSON.stringify(initial);
-  const revert = () => setDraft(undefined);
+  const revert = () => {
+    onGoing();
+    setDraft(undefined);
+  };
   /* writes the bylines this form changes, and the people it adds if those
      changed, each with who it was; the role's other rows are not its own */
   const write = async (to: Draft, done: string) => {
@@ -550,13 +565,14 @@ function RoleEditor({
     ]);
     /* only an empty row was added */
     if (changes.length === 0) return revert();
+    onGoing();
     try {
       await save.mutateAsync({
         edit: { kind: "credits", changes },
         done,
         undo: { kind: "credits", changes: undone(changes) },
       });
-      revert();
+      setDraft(undefined);
     } catch {
       /* said by useEdit; what was chosen stays, to save again */
     }
@@ -676,7 +692,10 @@ function RoleEditor({
                 size="icon"
                 className="text-muted-foreground"
                 aria-label={`Remove ${name || "this name"}`}
-                onClick={() => setAdded(added.filter((_, i) => i !== index))}
+                onClick={() => {
+                  onGoing();
+                  setAdded(added.filter((_, i) => i !== index));
+                }}
               >
                 <XIcon />
               </Button>
@@ -700,6 +719,7 @@ function RoleEditor({
           still and has a line of its own */}
       <div className="flex flex-wrap items-center gap-2">
         <Button
+          ref={addRef}
           variant="ghost"
           size="sm"
           className={QUIET}

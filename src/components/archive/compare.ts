@@ -177,12 +177,9 @@ export const filtersFor = <T extends { from?: string; to?: string }>(
   ranges && series === "then" ? { ...filters, ...ranges.then } : filters;
 
 /** a difference as it reads: "+4", "−4", or in points for shares, "+5 pts" */
-export function signed(n: number, points = false, digits = 0): string {
-  const rounded = Number(n.toFixed(digits));
-  const size = Math.abs(rounded).toLocaleString(undefined, {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
+export function signed(n: number, points = false): string {
+  const rounded = Math.round(n);
+  const size = Math.abs(rounded).toLocaleString();
   const sign = rounded > 0 ? "+" : rounded < 0 ? "\u2212" : "";
   return `${sign}${size}${points ? " pts" : ""}`;
 }

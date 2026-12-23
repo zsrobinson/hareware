@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { contributionsOn } from "~/lib/credits/person";
+import { toCsv } from "~/lib/csv";
 import {
   applyFilters,
   easternDate,
@@ -39,7 +40,7 @@ import {
   summed,
 } from "./invented-archive";
 import { chartMatrix } from "./chart-numbers";
-import { COMPARES } from "./compare";
+import { compared, COMPARES } from "./compare";
 import { VIEWS } from "./views";
 
 import {
@@ -809,6 +810,29 @@ test("a CSV of views per article says so, with the articles each counted beside 
   expect(
     chartMatrix(groupOf(words, archive, NO_FILTERS, archive), words).header,
   ).toEqual(["Section", "Words per article"]);
+});
+
+test("a CSV has two ranges' difference as a number", () => {
+  const config = settle({
+    ...chartOf("sections"),
+    count: "contributions",
+    compare: "previous",
+  });
+  const spring = { ...NO_FILTERS, from: "2026-01-01", to: "2026-05-31" };
+  const { grouped, ranges } = compared(
+    (articles, on) => groupOf(config, articles, on, archive),
+    applyFilters(archive, spring),
+    spring,
+    archive,
+    "previous",
+    { by: "section" },
+    "2026-11-09",
+  );
+  const { header, body } = chartMatrix(grouped, config, ranges);
+  const csv = toCsv(header, body);
+  expect(csv).toMatch(/^Section,.*,Difference\r\n/);
+  expect(csv).toContain("\r\nNews,6,2,4\r\n");
+  expect(csv).toContain("\r\nFeatures,0,3,-3\r\n");
 });
 
 test("views say counting began in January 2023 only where an article is older", () => {

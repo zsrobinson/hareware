@@ -705,21 +705,52 @@ test("a copied or downloaded pivot reads every cell as text, a name like a formu
   const [header, ...body] = pivotMatrix(
     pivotOf(config, hostile, NO_FILTERS, hostile),
   );
-  expect(toCsv(header!, body)).toContain("\r\n'=1+1,1\r\n");
+  expect(toCsv(header, body)).toContain("\r\n'=1+1,1\r\n");
+});
 
-  /* a difference that went up starts with a plus */
+test("a copied or downloaded pivot has two ranges' difference as a number, in points for shares", () => {
   const spring = { ...NO_FILTERS, from: "2026-01-01", to: "2026-05-31" };
-  const compared = pivotOf(
-    { ...config, count: "articles", rows: "section", compare: "previous" },
-    applyFilters(archive, spring),
-    spring,
-    archive,
-    "2026-11-09",
-  );
-  const rows = tsv(compared).map((line) => line.split("\t"));
-  const differences = rows.slice(1).map((cells) => cells.at(-1)!);
-  expect(differences.some((cell) => cell.startsWith("+"))).toBe(false);
-  expect(differences.filter((cell) => cell.startsWith("'+"))).not.toEqual([]);
+  const tsv = (values: PivotConfig["values"]) =>
+    toTsv(
+      pivotMatrix(
+        pivotOf(
+          settlePivot({
+            count: "contributions",
+            rows: "section",
+            columns: "none",
+            values,
+            top: 25,
+            compare: "previous",
+          }),
+          applyFilters(archive, spring),
+          spring,
+          archive,
+          "2026-11-09",
+        ),
+      ),
+    )
+      .split("\n")
+      .map((line) => line.split("\t").toSpliced(1, 2));
+  expect(tsv("number")).toEqual([
+    ["Section", "Difference"],
+    ["News", "4"],
+    ["Features", "-3"],
+    ["Entertainment", "0"],
+    ["Sports", "1"],
+    ["Rabbithole", "0"],
+    ["Total", "2"],
+  ]);
+  /* 6 of 8 against 2 of 6. The totals are counts, so have no points between
+     them */
+  expect(tsv("total")).toEqual([
+    ["Section", "Difference (pts)"],
+    ["News", "41.7"],
+    ["Features", "-50"],
+    ["Entertainment", "0"],
+    ["Sports", "8.3"],
+    ["Rabbithole", "0"],
+    ["Total", ""],
+  ]);
 });
 
 test("every section is a row or a column, one with nothing a zero, unless the filters leave it out", () => {

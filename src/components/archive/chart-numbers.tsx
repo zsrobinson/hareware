@@ -98,9 +98,10 @@ function numbersMatrix(plot: Plot): {
   const header: string[] = [by];
   const cells: ((category: string) => string | number)[] = [];
   for (const column of numberColumns(plot)) {
+    /* what two ranges differ by, a plain number to sum or sort by */
     if (column.text) {
       header.push(column.label);
-      cells.push(column.text);
+      cells.push(column.count);
       continue;
     }
     header.push(`${column.label}${per}`);

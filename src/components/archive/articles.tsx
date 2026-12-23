@@ -303,7 +303,6 @@ function Articles({
       <DataTable
         columns={columns}
         data={rows}
-        searchable={false}
         empty="No articles match these filters."
         csv="articles"
         sorting={sorting}

@@ -291,7 +291,6 @@ function People({
       <DataTable
         columns={columns}
         data={rows}
-        searchable={false}
         empty="Nobody matches these filters."
         csv="people"
         sorting={sorting}

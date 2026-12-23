@@ -400,14 +400,20 @@ export const creditKey = (
     fold(byline ?? ""),
   ].join("|");
 
-const samePeople = (a: string[], b: string[]) =>
-  a.every((x) => b.some((y) => same(x, y))) &&
-  b.every((x) => a.some((y) => same(x, y)));
+/** whether these rows' names are those people, whatever their order */
+const arePeople = (names: string[], people: Named[]) =>
+  names.every((name) => people.some((p) => same(name, p.realName))) &&
+  people.every((p) => names.some((name) => same(name, p.realName)));
 
 /**
  * makes changes to who bylines are, all of them or none. Only a row whose
  * name goes is removed and only a name not there is added, so the rest keep
- * their notes; a row with no name yet is nobody's to judge, and stays
+ * their notes; a row with no name yet is nobody's to judge, and stays.
+ *
+ * One byline's roles on an article are judged together: all are as they were,
+ * or all are as wanted already, as when a save is sent twice. A row for any
+ * role that has gone, beside a role still to be given its name, is one that
+ * someone else split first, and that name may be one they removed
  */
 export async function changeCredits(
   sheets: Sheets,
@@ -429,17 +435,20 @@ export async function changeCredits(
         byKey.get(creditKey(postId!, role!, byline!))?.there.push(cells);
     }
 
+    const all = [...byKey.values()].map((change) => ({
+      ...change,
+      names: change.there.map((cells) => cells[REAL_NAME]!),
+      group: creditKey(change.postId, null, change.byline),
+    }));
+    const groups = Map.groupBy(all, (change) => change.group);
+
     const gone = new Set<string[]>();
     const added: Rows = [];
-    for (const { postId, role, byline, was, now, there } of byKey.values()) {
-      const names = there.map((cells) => cells[REAL_NAME]!);
-      const wanted = now.map((person) => person.realName);
+    for (const { postId, role, byline, now, there, group } of all) {
+      const together = groups.get(group)!;
       if (
-        !samePeople(
-          names,
-          was.map((person) => person.realName),
-        ) &&
-        !samePeople(names, wanted)
+        !together.every(({ names, was }) => arePeople(names, was)) &&
+        !together.every(({ names, now }) => arePeople(names, now))
       )
         throw new SheetConflict(
           postId === null
@@ -447,7 +456,7 @@ export async function changeCredits(
             : `Someone changed who ${byline ? `“${byline}” is` : "is added"} on article ${postId} meanwhile`,
         );
       for (const cells of there)
-        if (!wanted.some((name) => same(name, cells[REAL_NAME]!)))
+        if (!now.some((person) => same(person.realName, cells[REAL_NAME]!)))
           gone.add(cells);
       for (const person of now) {
         const kept = there.find((c) => same(c[REAL_NAME]!, person.realName));

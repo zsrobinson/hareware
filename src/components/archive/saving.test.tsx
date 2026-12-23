@@ -237,6 +237,68 @@ test("a label edited again after an Undo starts from what the Undo put back", as
   );
 });
 
+/* Penn Name writes and draws article 3, and is Bo there whatever the role */
+const twoRoles = () =>
+  stubBoard({
+    posts: [
+      {
+        id: 3,
+        title: "Two roles",
+        publishedAt: daysAgo(3),
+        paragraphs: ["Article by: Penn Name", "Image Credits: Penn Name"],
+      },
+    ],
+    tabs: names(["3", "", "Penn Name", "Bo Sample", ""]),
+  });
+const resets = () =>
+  screen.findAllByRole("button", { name: /^Reset to printed/ });
+
+test("resetting both roles of a row for any role, quickly, does not bring its name back", async () => {
+  const board = await twoRoles();
+  const user = open("/articles?open=3", ArticlesPage);
+  const [writer, image] = await resets();
+  const slow = slowWrite(board);
+
+  await user.click(writer!);
+  await user.click(image!);
+  slow.open();
+  await screen.findByText(/^Not saved: Someone changed who “Penn Name” is/);
+  expect(board.rows("Overrides").map((row) => row.slice(1, 4))).toEqual([
+    ["image", "Penn Name", "Bo Sample"],
+  ]);
+
+  /* the page has caught up: one role is left to reset */
+  await waitFor(async () => expect(await resets()).toHaveLength(1));
+  await user.click((await resets())[0]!);
+  await waitFor(() => expect(board.rows("Overrides")).toEqual([]));
+});
+
+test.each([
+  ["one role", [{ role: "image" as const, now: [{ realName: "Bo Sample" }] }]],
+  ["both roles", []],
+])(
+  "a reset from a page opened before a colleague reset %s brings no name back",
+  async (_, left) => {
+    const board = await twoRoles();
+    const user = open("/articles?open=3", ArticlesPage);
+    const [, image] = await resets();
+    const on = { postId: 3, byline: "Penn Name", was: [] };
+    await board.elsewhere({
+      kind: "credits",
+      changes: [
+        { ...on, role: null, was: [{ realName: "Bo Sample" }], now: [] },
+        ...left.map((change) => ({ ...on, ...change })),
+      ],
+    });
+    const before = board.rows("Overrides");
+
+    await user.click(image!);
+
+    expect(await toasted()).toMatch(/^Not saved: Someone changed who/);
+    expect(board.rows("Overrides")).toEqual(before);
+  },
+);
+
 /* ---- one after another, quickly ------------------------------------------- */
 
 test("a label removed and one added at once are both saved", async () => {

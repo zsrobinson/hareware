@@ -53,6 +53,28 @@ test("a row for any role is split into the roles that print it, so it neither st
   });
 });
 
+test("a split says who every role it covers was, though nothing changes there", () => {
+  expect(
+    creditChanges(
+      [row({ role: null })],
+      [
+        {
+          article: article({ writer: ["Penn Name"], image: ["Penn Name"] }),
+          role: "writer",
+          byline: "Penn Name",
+          people: [],
+        },
+      ],
+    ),
+  ).toContainEqual({
+    postId: 7,
+    role: "writer",
+    byline: "Penn Name",
+    was: [],
+    now: [],
+  });
+});
+
 test("a row for any role is left alone when another byline is saved", () => {
   expect(
     creditChanges(

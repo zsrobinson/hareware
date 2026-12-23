@@ -233,6 +233,37 @@ test("two people making the same change agree, and leave one row", async () => {
   ]);
 });
 
+/* a row for any role, split: the writer is set and the image keeps its name */
+const split = (writer: string[]) => [
+  change({ role: null, was: people("Bo Sample") }),
+  change({ now: people(...writer) }),
+  change({ role: "image", now: people("Bo Sample") }),
+];
+
+test("a row for any role that someone has since cleared is not split into its name again", async () => {
+  const { sheets, tabs } = fakeSheet({ Overrides: [OVERRIDES] });
+
+  await expect(changeCredits(sheets, split(["Sam Second"]))).rejects.toThrow(
+    SheetConflict,
+  );
+
+  expect(tabs.Overrides).toEqual([OVERRIDES]);
+});
+
+test("a split sent twice is one split", async () => {
+  const { sheets, tabs } = fakeSheet({
+    Overrides: [OVERRIDES, ["7", "", "Penn Name", "Bo Sample", ""]],
+  });
+
+  await changeCredits(sheets, split(["Sam Second"]));
+  await changeCredits(sheets, split(["Sam Second"]));
+
+  expect(tabs.Overrides!.slice(1)).toEqual([
+    ["7", "writer", "Penn Name", "Sam Second", ""],
+    ["7", "image", "Penn Name", "Bo Sample", ""],
+  ]);
+});
+
 test("a row whose name stays keeps its note, and rows the change does not name stay", async () => {
   const { sheets, tabs } = fakeSheet({
     Overrides: [

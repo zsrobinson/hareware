@@ -40,13 +40,15 @@ export const peopleAt = (
  * The changes that make each byline who is wanted. A row for any role covers
  * the role being set too, so it is first split into one for each role that
  * prints the byline: otherwise it would stand beside the new names, or take
- * the other roles' with it.
+ * the other roles' with it. Every role it covers is sent, changed or not, as
+ * who it named there is only right while nobody has split the row already.
  */
 export function creditChanges(
   overrides: Override[],
   wanted: Wanted[],
 ): CreditChange[] {
   const changes = new Map<string, CreditChange>();
+  const covered = new Set<CreditChange>();
   const at = (postId: number, role: Role | null, byline: string | null) => {
     const key = creditKey(postId, role, byline);
     const was = peopleAt(overrides, { postId, role, byline });
@@ -63,13 +65,16 @@ export function creditChanges(
           if (credit.bylines.some((b) => same(b, byline))) {
             const own = at(article.id, credit.role, byline);
             own.now = distinct([...own.now, ...anyRole.now]);
+            covered.add(own);
           }
       anyRole.now = [];
     }
     at(article.id, role, byline).now = distinct(people);
   }
-  return [...changes.values()].filter(
-    ({ was, now }) =>
+  return [...changes.values()].filter((change) => {
+    const { was, now } = change;
+    return (
+      covered.has(change) ||
       was.length !== now.length ||
       now.some(
         (person) =>
@@ -78,8 +83,9 @@ export function creditChanges(
               before.realName === person.realName &&
               (person.note ?? before.note) === before.note,
           ),
-      ),
-  );
+      )
+    );
+  });
 }
 
 /** each person once, however often they are given */

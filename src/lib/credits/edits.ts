@@ -9,6 +9,8 @@ import type { Sheets } from "~/lib/services/google/sheets";
 import { isRole, type Label, type Role } from "./labels";
 import {
   isPage,
+  isViewId,
+  VIEW_VERSION,
   setArticleCredits,
   setBylines,
   setDifferentPeople,
@@ -25,8 +27,6 @@ import {
 
 type CreditEntry = { byline: string | null; realName: string };
 
-/* a view's id, as a link names it */
-const VIEW_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
 /* a declaration is a few hundred characters; a Sheet cell holds 50,000 */
 const MOST_VIEW = 8_000;
 
@@ -87,7 +87,8 @@ function storedView(value: unknown): Record<string, unknown> | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return undefined;
   const view = value as Record<string, unknown>;
-  if (view.v !== 1 || "id" in view || "source" in view) return undefined;
+  if (view.v !== VIEW_VERSION || "id" in view || "source" in view)
+    return undefined;
   if (typeof view.label !== "string" || !view.label.trim()) return undefined;
   return JSON.stringify(view).length <= MOST_VIEW ? view : undefined;
 }
@@ -104,12 +105,12 @@ function parseViewEdit(
     starter = [];
     for (const each of b.starter as Record<string, unknown>[]) {
       const view = storedView(each?.view);
-      if (typeof each?.id !== "string" || !VIEW_ID.test(each.id) || !view)
+      if (!isViewId(each?.id) || !view)
         return { error: "every starter view needs an id and a declaration" };
       starter.push({ id: each.id, view });
     }
   }
-  const id = typeof b.id === "string" && VIEW_ID.test(b.id) ? b.id : null;
+  const id = isViewId(b.id) ? b.id : null;
   const basedOn = typeof b.basedOn === "string" ? b.basedOn.trim() : null;
   const view = storedView(b.view);
   const on = { page, starter };

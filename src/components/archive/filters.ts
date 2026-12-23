@@ -22,20 +22,19 @@ export type Preset =
   | "last-school-year"
   | "custom";
 
-/* the calendar's own periods, then the rolling ranges; `short` is what a
-   narrow toolbar shows */
-export const PRESETS: { id: Preset; label: string; short?: string }[] = [
+/* the calendar's own periods, then the rolling ranges */
+export const PRESETS: { id: Preset; label: string }[] = [
   { id: "all", label: "All time" },
   { id: "semester", label: "This semester" },
   { id: "last-semester", label: "Last semester" },
   { id: "year", label: "This year" },
   { id: "school-year", label: "This school year" },
   { id: "last-school-year", label: "Last school year" },
-  { id: "3m", label: "Last 3 months", short: "3 months" },
-  { id: "6m", label: "Last 6 months", short: "6 months" },
-  { id: "12m", label: "Last 12 months", short: "12 months" },
-  { id: "2y", label: "Last 2 years", short: "2 years" },
-  { id: "custom", label: "Custom range", short: "Custom" },
+  { id: "3m", label: "Last 3 months" },
+  { id: "6m", label: "Last 6 months" },
+  { id: "12m", label: "Last 12 months" },
+  { id: "2y", label: "Last 2 years" },
+  { id: "custom", label: "Custom range" },
 ];
 
 const ROLLING: Preset[] = ["3m", "6m", "12m", "2y"];
@@ -209,8 +208,9 @@ const list = (value: string | null) =>
 const openingFrom = (opening: Preset | FilterState): FilterState =>
   typeof opening === "string" ? clearedState(opening) : opening;
 
-const sameList = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((x, i) => x === b[i]);
+/** whether two lists choose the same, whatever order they were ticked in */
+export const sameChoice = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x) => b.includes(x));
 
 /**
  * The filters a link names, each it leaves out as the page opens on it.
@@ -267,7 +267,7 @@ export function writeState(
     value ? params.set(key, value) : params.delete(key);
   /* left out as the page opens on it; else named, empty if cleared */
   const listed = (key: "sections" | "roles", value: readonly string[]) => {
-    if (sameList(value, own?.[key] ?? [])) params.delete(key);
+    if (sameChoice(value, own?.[key] ?? [])) params.delete(key);
     else params.set(key, value.join(","));
   };
 
@@ -277,13 +277,13 @@ export function writeState(
   listed("sections", state.sections);
   listed("roles", state.roles);
   params.delete("people");
-  if (!sameList(state.people, own?.people ?? []))
+  if (!sameChoice(state.people, own?.people ?? []))
     if (state.people.length === 0) params.set("people", "");
     else for (const name of state.people) params.append("people", name);
   set("articles", state.articles.join(","));
   set("q", state.search);
   /* only while what it says arrived is still there */
   const arrived =
-    state.articles.length > 0 || !sameList(state.people, own?.people ?? []);
+    state.articles.length > 0 || !sameChoice(state.people, own?.people ?? []);
   set("via", arrived ? state.via : undefined);
 }

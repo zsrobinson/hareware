@@ -51,8 +51,8 @@ move the order it saw, and the first write the starter set it saw. If the
 row has changed since, the write is refused as a conflict (409), and the
 page offers Reload and Overwrite. A move changes positions alone and leaves
 every view's `updated at` as it was, so moving a tab never makes someone
-else's save a conflict. Two writes in the same second are still
-last-writer-wins.
+else's save a conflict. Google offers no lock, so of two writes that both read
+the tab before either has written it, the second still wins.
 
 **Saved means read back.** After a write the page reads the Sheet again
 through the same gated read it draws from, and says Saved only when that

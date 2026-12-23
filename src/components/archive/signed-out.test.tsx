@@ -41,8 +41,9 @@ test.each([
     // Let remount-triggered requests settle too: a refusal must stay visible.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByText("Opening the archive…")).toBeNull();
-    expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/archive.json", {
-      cache: "no-store",
-    });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      "/api/archive.json",
+      expect.objectContaining({ cache: "no-store" }),
+    );
   },
 );

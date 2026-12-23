@@ -45,7 +45,7 @@ function AccountMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         title="More"
-        className="text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground data-open:bg-sidebar-accent data-open:text-sidebar-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
+        className="text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground data-open:bg-sidebar-accent data-open:text-sidebar-foreground inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
       >
         <EllipsisVerticalIcon className="size-4" />
         <span className="sr-only">More</span>
@@ -72,13 +72,7 @@ function AccountMenu({
         ) : null}
 
         <DropdownMenuItem
-          render={
-            <a
-              href="https://github.com/zsrobinson/hareware"
-              target="_blank"
-              rel="noreferrer"
-            />
-          }
+          render={<a href={REPO} target="_blank" rel="noreferrer" />}
         >
           <GitHubMark className="size-4" />
           View source on GitHub
@@ -175,7 +169,7 @@ export function SidebarAccount({
         <div className="truncate text-sm font-medium">
           {profile?.displayName ?? "Signed in with Discord"}
         </div>
-        <div className="text-sidebar-foreground/50 truncate text-xs">
+        <div className="text-sidebar-foreground/70 truncate text-xs">
           {profile ? `@${profile.username}` : `ID ${session.discordUserId}`}
         </div>
       </div>

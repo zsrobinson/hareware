@@ -62,12 +62,13 @@ since moved to a custom domain with the cache on).
    two collections and the query keys the pages use; when it fails, the
    browser asks WordPress itself.
 
-   It is answered in `src/worker.ts`, before Astro. As an Astro route the
-   same forwarding cost 6.3 ms of CPU at p50 and 12.2 ms at p90 for an
-   article; answered first, 1.0 ms and 1.6 ms, beside 0.7 ms and 1.3 ms for
-   `/api/session.json` in the same run (2026-11-08, 30 uncached requests
-   each). Cloudflare's edge also keeps its answers for the minute they allow,
-   so a repeat within it does not reach the Worker at all.
+   It is answered in `src/worker.ts`, before Astro (now `src/server/forward.ts`:
+   since [ADR 0016](0016-the-worker-without-astro.md) no route goes through
+   Astro). As an Astro route the same forwarding cost 6.3 ms of CPU at p50 and
+   12.2 ms at p90 for an article; answered first, 1.0 ms and 1.6 ms, beside 0.7
+   ms and 1.3 ms for `/api/session.json` in the same run (2026-11-08, 30
+   uncached requests each). Cloudflare's edge also keeps its answers for the
+   minute they allow, so a repeat within it does not reach the Worker at all.
 
 3. **The browser builds the archive.** `/api/archive.json` returns only what
    needs a secret: the Sheet, behind the gate. The archive page asks it first,

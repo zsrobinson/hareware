@@ -135,7 +135,7 @@ export function PrintOptions({
               </SelectContent>
             </Select>
           </FieldRow>
-          <FieldRow icon={LayersIcon} label="Paper" width="panel">
+          <FieldRow icon={LayersIcon} label="Paper" width="panel" top="chips">
             <PaperType
               label="Paper"
               papers={catalog.papers}
@@ -151,7 +151,7 @@ export function PrintOptions({
               onChange={(weight) => setSpec({ weight })}
             />
           </FieldRow>
-          <FieldRow icon={BookIcon} label="Binding" width="panel">
+          <FieldRow icon={BookIcon} label="Binding" width="panel" top>
             <Chips
               label="Binding"
               cards
@@ -216,7 +216,12 @@ export function PrintOptions({
           </FieldNote>
           {spec.cover && coverPaper && (
             <>
-              <FieldRow icon={LayersIcon} label="Paper" width="panel">
+              <FieldRow
+                icon={LayersIcon}
+                label="Paper"
+                width="panel"
+                top="chips"
+              >
                 <PaperType
                   label="Cover paper"
                   papers={catalog.coverPapers}
@@ -251,7 +256,12 @@ export function PrintOptions({
                   onChange={(inside) => setCover({ inside: inside === "yes" })}
                 />
               </FieldRow>
-              <FieldRow icon={SparklesIcon} label="Finish" width="panel">
+              <FieldRow
+                icon={SparklesIcon}
+                label="Finish"
+                width="panel"
+                top="chips"
+              >
                 <Chips
                   label="Cover finish"
                   value={spec.cover.finish}
@@ -326,7 +336,9 @@ function PaperType({
   );
 }
 
-/* typed freely, taken when it is a number Mixam prints */
+/* typed freely, taken when it is a number Mixam prints, and as the most it
+   prints when it is more: else 200000 would be priced as the 20000 passed on
+   the way there */
 function Quantity({
   value,
   min,
@@ -342,8 +354,8 @@ function Quantity({
      which a click on the curve also sets */
   const [draft, setDraft] = useState<string | null>(null);
   const take = (raw: string) => {
-    const n = Number(raw);
-    if (Number.isInteger(n) && n >= min && n <= max && n !== value) onChange(n);
+    const n = Math.min(Number(raw), max);
+    if (Number.isInteger(n) && n >= min && n !== value) onChange(n);
   };
   return (
     <Input

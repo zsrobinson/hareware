@@ -133,21 +133,6 @@ function useFoldedSidebar() {
   }, []);
 }
 
-/** whether a table beside a side panel keeps all its columns: past the
-    width where the folded sidebar leaves it its usual room */
-export function useRoomBesidePanel(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(WIDE);
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
-}
-const WIDE = "(min-width: 1280px)";
-
 /* the layout's slot beside <main>; null on a page without the layout. It is
    static html, so it never changes under a mounted island */
 const noSubscription = () => () => {};
@@ -167,15 +152,12 @@ export function useSlot(id: string): HTMLElement | null {
 export function SidePanel({
   title,
   onClose,
-  actions,
   back,
   restoreFocus,
   children,
 }: {
   title: ReactNode;
   onClose: () => void;
-  /** beside the title, before the close button (Reset, …) */
-  actions?: ReactNode;
   /** the phone's back link, e.g. "All people" */
   back: string;
   /** where focus goes on closing if the opener is gone from the page, as
@@ -209,7 +191,9 @@ export function SidePanel({
         <ChevronLeftIcon />
         {back}
       </Button>
-      <div className="flex min-h-8 items-center gap-2">
+      {/* or a title of several lines is drawn over what is around it, where
+          the panel is taller than the window */}
+      <div className="flex min-h-8 shrink-0 items-center gap-2">
         <h2
           ref={heading}
           tabIndex={-1}
@@ -217,7 +201,6 @@ export function SidePanel({
         >
           {title}
         </h2>
-        {actions}
         <Button
           variant="ghost"
           size="icon"

@@ -49,7 +49,6 @@ const SOURCES: Record<Row["source"], string> = {
   cron: "Schedule",
   manual: "Manual",
   button: "Someone",
-  command: "Someone",
 };
 
 export function ReminderLog({
@@ -70,7 +69,7 @@ export function ReminderLog({
       cell: ({ row }) => {
         const { day, time } = when(row.original.at);
         return (
-          <span className="text-muted-foreground whitespace-normal">
+          <span className="text-muted-foreground whitespace-normal lg:whitespace-nowrap">
             <span className="whitespace-nowrap">{day},</span>{" "}
             <span className="whitespace-nowrap">{time}</span>
           </span>
@@ -116,7 +115,6 @@ export function ReminderLog({
       columns={columns}
       data={rows}
       facets={[{ id: "outcome", label: "Outcome" }]}
-      searchable={false}
       empty="Nothing recorded yet."
       /* who did it matters least, and a phone has no room for it */
       hidden={phone ? ["who"] : []}

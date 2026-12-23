@@ -2,16 +2,21 @@
 /* A static file: Cloudflare serves it for any address that is not a file and
    not under /api or /auth, without waking the Worker (ADR 0012). */
 import Dashboard from "~/layouts/dashboard.astro";
-import Message from "~/components/message.astro";
+import { buttonVariants } from "~/components/ui/button";
 
 export const prerender = true;
 ---
 
 <Dashboard title="Page not found" heading={false}>
-  <Message
-    title="Page not found"
-    action={{ label: "Back to the tools", href: "/generate" }}
-  >
-    That link isn't one of HareWare's tools.
-  </Message>
+  <section class="max-w-md">
+    <h1 class="text-2xl font-semibold tracking-tight">Page not found</h1>
+
+    <div class="text-muted-foreground mt-1 text-sm">
+      That link isn't one of HareWare's tools.
+    </div>
+
+    <a href="/generate" class={`${buttonVariants()} mt-4`}>
+      Back to the tools
+    </a>
+  </section>
 </Dashboard>

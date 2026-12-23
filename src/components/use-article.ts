@@ -52,7 +52,6 @@ export function useArticleFromAddress() {
   return {
     params,
     typed,
-    link,
     /** waiting on the article the address names */
     reading: Boolean(slug) && query.isPending,
     article: query.data,

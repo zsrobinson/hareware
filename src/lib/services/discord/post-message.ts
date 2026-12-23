@@ -3,9 +3,10 @@
   no `content` or `embeds`, only components.
 */
 
-import { ROLE_NAMES } from "./config";
-
-const IS_COMPONENTS_V2 = 1 << 15;
+import { fetchWithin } from "~/lib/fetch-within";
+import { errorMessage } from "~/lib/utils";
+import { roleName } from "./config";
+import { IS_COMPONENTS_V2 } from "./message";
 
 /** Discord's component types */
 const TEXT_DISPLAY = 10;
@@ -55,16 +56,26 @@ const MASKED_LINK = /\]\(/g;
 /** user, role or channel references */
 const REFERENCE = /<(@[!&]?|#)(\d+)>/g;
 
+/**
+ * what makes bold, italics, underline, strikethrough, spoilers and code, and
+ * the backslash that escapes them. Headings, quotes and lists need the start of
+ * a line, where no remote text is put
+ */
+const MARKDOWN = /[\\*_~|`]/g;
+
 /** a zero-width space: breaks the markup without changing how it looks */
 const BREAK = "\u200b";
 
 /**
- * Remote text, unable to mention anybody or carry a masked link. Required:
+ * Remote text for a text display, shown as it is written: unable to mention
+ * anybody, carry a masked link or format itself. Not for a button's label, which
+ * is not markdown and would show the backslashes. Required:
  * `allowed_mentions` does not gate mentions in a V2 text display
  * (docs/agents/silent-failures.md).
  */
 export function inert(value: string) {
   return value
+    .replace(MARKDOWN, "\\$&")
     .replace(BROADCAST, `@${BREAK}$1`)
     .replace(REFERENCE, `<${BREAK}$1$2>`)
     .replace(MASKED_LINK, `](${BREAK}`);
@@ -81,7 +92,7 @@ function defuse(block: Block): Block {
     ...block,
     content: block.content.replace(
       ROLE_MENTION,
-      (markup, id: string) => `@${ROLE_NAMES[id] ?? markup}`,
+      (markup, id: string) => `@${roleName(id) ?? markup}`,
     ),
   };
 }
@@ -114,6 +125,19 @@ function render(block: Block) {
   }
 }
 
+/* Before each retry. With every try timing out, the last is sent within a minute
+   of the first, inside the few minutes Discord remembers a nonce for; a wait it
+   asks for with a 429 could go past that, so these are used instead */
+const RETRY_WAITS_MS = [5_000, 20_000];
+
+const sleep = (ms: number) => new Promise((wake) => setTimeout(wake, ms));
+
+/**
+ * Posts once, retrying when Discord is busy, down or silent. A post whose
+ * answer was lost may still have been made, and it pinged people, so every try
+ * carries the same enforced nonce: Discord then returns the message it already
+ * has instead of making another.
+ */
 export async function postMessage(
   token: string,
   channelId: string,
@@ -133,6 +157,9 @@ export async function postMessage(
       parse: [] as string[],
       roles: options.silent ? [] : (message.mentionRoleIds ?? []),
     },
+    /* at most 25 characters */
+    nonce: crypto.randomUUID().replaceAll("-", "").slice(0, 25),
+    enforce_nonce: true,
   };
 
   if (options.dryRun) {
@@ -140,21 +167,35 @@ export async function postMessage(
     return;
   }
 
-  const response = await fetch(
-    `https://discord.com/api/v10/channels/${channel}/messages`,
-    {
+  const send = () =>
+    fetchWithin(`https://discord.com/api/v10/channels/${channel}/messages`, {
       method: "POST",
       headers: {
         authorization: `Bot ${token}`,
         "content-type": "application/json",
       },
       body: JSON.stringify(body),
-    },
-  );
+    });
 
-  if (!response.ok) {
-    throw new DiscordPostError(
-      `discord returned ${response.status}: ${await response.text()}`,
-    );
+  for (let attempt = 0; ; attempt++) {
+    let response: Response | undefined;
+    let failure: string;
+    try {
+      response = await send();
+      if (response.ok) return;
+      failure = `discord returned ${response.status}: ${await response.text()}`;
+    } catch (thrown) {
+      failure = `could not reach discord: ${errorMessage(thrown)}`;
+    }
+
+    /* Discord read a refused message, and would refuse it again */
+    const refused =
+      response !== undefined &&
+      response.status < 500 &&
+      response.status !== 429;
+    const wait = refused ? undefined : RETRY_WAITS_MS[attempt];
+    if (wait === undefined) throw new DiscordPostError(failure);
+    console.warn(`[discord] ${failure}; trying again`);
+    await sleep(wait);
   }
 }

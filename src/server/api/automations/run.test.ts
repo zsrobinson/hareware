@@ -8,18 +8,27 @@ const { POST } = await import("./run");
 
 const SECRET = "a".repeat(64);
 
-const call = (env: Record<string, string>, auth?: string, query = "") => {
+const call = (
+  env: Record<string, string>,
+  auth?: string,
+  query = "",
+  body?: string,
+) => {
   Object.assign(workers.env, env);
   return POST(
     new Request(`https://hareware.test/api/automations/run${query}`, {
       method: "POST",
       headers: auth ? { authorization: auth } : {},
+      body,
     }),
   );
 };
 
 afterEach(() => {
   for (const key of Object.keys(workers.env)) delete workers.env[key];
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 test("does not exist until a secret is configured", async () => {
@@ -101,51 +110,71 @@ test("rejects an unknown reminder name", async () => {
   expect(response.status).toBe(400);
 });
 
-test("?dry=1 reports without posting anything", async () => {
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const fetchMock = vi.fn();
-  vi.stubGlobal("fetch", fetchMock);
-
+/* Discord, and WordPress with an article since yesterday's 8am to announce */
+async function runWithNews(query: string, body?: string) {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T15:00:00Z") });
+  const sent: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.includes("discord.com")) {
+      sent.push(init!.body as string);
+      return Response.json({});
+    }
+    return Response.json([
+      {
+        id: 1,
+        date_gmt: "2026-12-23T11:00:00",
+        link: "https://theumdhare.com/2026/12/23/an-article/",
+        title: { rendered: "An article" },
+        categories: [1],
+      },
+    ]);
+  });
   const response = await call(
-    {
-      REMINDERS_TRIGGER_SECRET: SECRET,
-      DISCORD_BOT_TOKEN: "bot-token",
-    },
+    { REMINDERS_TRIGGER_SECRET: SECRET, DISCORD_BOT_TOKEN: "bot-token" },
     `Bearer ${SECRET}`,
-    "?dry=1&only=social",
+    query,
+    body,
   );
+  return { sent, response };
+}
 
-  expect(response.status).toBe(200);
-  // the wordpress feed may be read; discord must not be posted to
-  for (const [url] of fetchMock.mock.calls) {
-    expect(String(url)).not.toContain("discord.com");
-  }
-  log.mockRestore();
-  vi.unstubAllGlobals();
+test("a run with no options posts, and pings", async () => {
+  const { sent } = await runWithNews("");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toContain("<@&");
 });
 
-test("a run without ?dry may post", async () => {
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const seen: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: string | URL) => {
-      seen.push(String(input));
-      return new Response(JSON.stringify({ components: [{}, {}] }));
-    }),
-  );
+test.each(["?dry=1", "?dry", "?dry=", "?dry=0", "?dry=false", "?silent&dry"])(
+  "%s reports without posting anything",
+  async (query) => {
+    const { sent, response } = await runWithNews(query);
+    expect(sent).toEqual([]);
+    expect(await response.text()).toContain("Would announce 1 article");
+  },
+);
 
-  await call(
-    {
-      REMINDERS_TRIGGER_SECRET: SECRET,
-      DISCORD_BOT_TOKEN: "bot-token",
-    },
-    `Bearer ${SECRET}`,
-    "?only=social",
-  );
+test.each(["?silent=1", "?silent", "?silent=", "?silent=0"])(
+  "%s posts and pings nobody",
+  async (query) => {
+    const { sent } = await runWithNews(query);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toContain("<@&");
+  },
+);
 
-  // the feed is read either way; the point is that discord is reachable here
-  expect(seen.some((u) => u.includes("theumdhare.com"))).toBe(true);
-  log.mockRestore();
-  vi.unstubAllGlobals();
-});
+test.each<[query: string, body?: string]>([
+  ["?DRY=1"],
+  ["?dry-run"],
+  ["?dryRun=1"],
+  ["?only=social?dry=1"],
+  ["?only="],
+  ["", "dry=1"],
+])(
+  "refuses what it does not understand, and posts nothing: %s %s",
+  async (query, body) => {
+    const { sent, response } = await runWithNews(query, body);
+    expect(response.status).toBe(400);
+    expect(sent).toEqual([]);
+  },
+);

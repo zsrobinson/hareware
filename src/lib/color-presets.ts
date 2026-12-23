@@ -1,5 +1,3 @@
-export type Preset = { textColor: string; bgColor: string };
-
 export const presets = {
   white: { textColor: "#5b2218", bgColor: "#ffffff" },
   pink: { textColor: "#5b2218", bgColor: "#f4dee0" },

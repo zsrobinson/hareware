@@ -2,14 +2,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { buildArchive, type SourcePost } from "~/lib/credits/archive";
 import type { Edit } from "~/lib/credits/edits";
 import { DEFAULT_LABELS } from "~/lib/credits/labels";
-import type { Override } from "~/lib/credits/sheet";
-import { ArticlePanel } from "./articles";
-import { PenNames } from "./settings";
+import type { Named, Override } from "~/lib/credits/sheet";
+import { ArticlePanel, type Drafts } from "./articles";
+import { PenNames } from "./settings-pen-names";
 
 /* invented names only: what the Sheet maps is private */
 
@@ -69,20 +69,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const panel = (overrides: Override[], index = 2) => {
-  const archive = archiveOf(overrides);
-  return renderWith(
+function Panel({ archive }: { archive: ReturnType<typeof archiveOf> }) {
+  const [drafts, setDrafts] = useState<Drafts>({});
+  return (
     <ArticlePanel
-      article={archive.articles[index]!}
+      article={archive.articles[2]!}
       archive={archive}
+      drafts={drafts}
+      setDrafts={setDrafts}
       onClose={() => {}}
-    />,
+    />
   );
-};
+}
+const panel = (overrides: Override[]) =>
+  renderWith(<Panel archive={archiveOf(overrides)} />);
 
-const writers = { kind: "article-credits", postId: 3, role: "writer" } as const;
-/* post 3 prints Penn Name as its writer only, so nothing to split elsewhere */
-const elsewhere = [{ byline: "Penn Name", roles: [] }];
+/* one byline on one article, and who it was and is */
+const change = (
+  postId: number | null,
+  role: string | null,
+  byline: string | null,
+  was: Named[],
+  now: Named[],
+) => ({ postId, role, byline, was, now });
+const riley = { realName: "Riley Real" };
+const sam = { realName: "Sam Second" };
 
 test("a pen name printed again offers who it was, and saves only on this article", async () => {
   const sent = panel([answered(1), answered(2)]);
@@ -93,9 +104,10 @@ test("a pen name printed again offers who it was, and saves only on this article
 
   expect(sent).toEqual([
     {
-      ...writers,
-      entries: [{ byline: "Penn Name", realName: "Riley Real" }],
-      elsewhere,
+      kind: "credits",
+      changes: [
+        change(3, "writer", "Penn Name", [], [{ realName: "Riley Real" }]),
+      ],
     },
   ]);
 });
@@ -110,33 +122,41 @@ test("a real person under a name once used as a pen name can be said so", async 
 
   expect(sent).toEqual([
     {
-      ...writers,
-      entries: [{ byline: "Penn Name", realName: "Penn Name" }],
-      elsewhere,
+      kind: "credits",
+      changes: [
+        change(3, "writer", "Penn Name", [], [{ realName: "Penn Name" }]),
+      ],
     },
   ]);
 });
 
-test("a byline two people share keeps both when the article is saved", async () => {
+test("a save sends what was changed, and not the two people behind another byline", async () => {
   const sent = panel([
     { ...answered(3) },
     { ...answered(3), realName: "Sam Second" },
   ]);
 
-  /* any save of the writers: here, an empty extra row, which saves nothing */
   await userEvent.click(
     screen.getAllByRole("button", { name: /Add someone not printed/ })[0]!,
+  );
+  /* an empty row is no one, and no change */
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(sent).toEqual([]);
+
+  await userEvent.click(
+    screen.getAllByRole("button", { name: /Add someone not printed/ })[0]!,
+  );
+  await userEvent.click(screen.getByText("Someone not printed"));
+  await userEvent.type(
+    await screen.findByPlaceholderText("Search or type a name"),
+    "Cleo Drawer{Enter}",
   );
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
   expect(sent).toEqual([
     {
-      ...writers,
-      entries: [
-        { byline: "Penn Name", realName: "Riley Real" },
-        { byline: "Penn Name", realName: "Sam Second" },
-      ],
-      elsewhere,
+      kind: "credits",
+      changes: [change(3, "writer", null, [], [{ realName: "Cleo Drawer" }])],
     },
   ]);
 });
@@ -172,21 +192,16 @@ test("pasted rows are checked against the articles, and saved per article", asyn
   await userEvent.click(screen.getByRole("button", { name: "Save rows" }));
   expect(sent).toEqual([
     {
-      kind: "bylines",
-      entries: [
-        {
-          postId: 2,
-          role: "writer",
-          byline: "Penn Name",
-          realNames: ["Riley Real, Jr."],
-          note: "back-fill",
-        },
-        {
-          postId: 2,
-          role: "image",
-          byline: "Ida Imager",
-          realNames: ["Cleo Drawer"],
-        },
+      kind: "credits",
+      changes: [
+        change(
+          2,
+          "writer",
+          "Penn Name",
+          [],
+          [{ realName: "Riley Real, Jr.", note: "back-fill" }],
+        ),
+        change(2, "image", "Ida Imager", [], [{ realName: "Cleo Drawer" }]),
       ],
     },
   ]);
@@ -227,17 +242,10 @@ test("an old every-article row shows where it would go, and leaves answered arti
 
   expect(sent).toEqual([
     {
-      kind: "bylines",
-      entries: [
-        {
-          postId: 1,
-          role: "writer",
-          byline: "Penn Name",
-          realNames: ["Riley Real"],
-        },
-      ],
-      retire: [
-        { byline: "Penn Name", role: null, realName: "Riley Real", note: "" },
+      kind: "credits",
+      changes: [
+        change(null, null, "Penn Name", [{ ...riley, note: "" }], []),
+        change(1, "writer", "Penn Name", [], [riley]),
       ],
     },
   ]);
@@ -285,22 +293,13 @@ test("old rows for different roles are set role by role, each with its own name"
 
   expect(sent).toEqual([
     {
-      kind: "bylines",
-      entries: [
-        {
-          postId: 1,
-          role: "writer",
-          byline: "Penn Name",
-          realNames: ["Riley Real"],
-        },
-        {
-          postId: 1,
-          role: "image",
-          byline: "Penn Name",
-          realNames: ["Sam Second"],
-        },
+      kind: "credits",
+      changes: [
+        change(null, "writer", "Penn Name", [{ ...riley, note: "" }], []),
+        change(null, "image", "Penn Name", [{ ...sam, note: "" }], []),
+        change(1, "writer", "Penn Name", [], [riley]),
+        change(1, "image", "Penn Name", [], [sam]),
       ],
-      retire: [writer, image],
     },
   ]);
 });

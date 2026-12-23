@@ -7,16 +7,19 @@
  */
 const FORMULA = /^\s*[=+\-@]|^[\t\r]/;
 
-/** a cell's text as a spreadsheet must read it, as text: a formula start gets a `'` guard */
-export const spreadsheetCell = (raw: string): string =>
-  FORMULA.test(raw) ? `'${raw}` : raw;
+/**
+ * a cell as a spreadsheet must read it: text as text, so a formula start gets
+ * a `'` guard, and a number as a number, so −3 is written `-3` and can be summed
+ */
+const spreadsheetCell = (value: unknown, raw = text(value)): string =>
+  typeof value !== "number" && FORMULA.test(raw) ? `'${raw}` : raw;
 
 /**
  * one value, escaped: the guard is added before RFC 4180 quoting so it
  * lands inside the quotes
  */
 function csvCell(value: unknown): string {
-  const guarded = spreadsheetCell(text(value));
+  const guarded = spreadsheetCell(value);
 
   return /["\n\r,]/.test(guarded)
     ? `"${guarded.replaceAll('"', '""')}"`
@@ -53,7 +56,9 @@ export const toTsv = (matrix: unknown[][]) =>
   matrix
     .map((row) =>
       row
-        .map((value) => spreadsheetCell(text(value).replace(/[\t\r\n]+/g, " ")))
+        .map((value) =>
+          spreadsheetCell(value, text(value).replace(/[\t\r\n]+/g, " ")),
+        )
         .join("\t"),
     )
     .join("\n");

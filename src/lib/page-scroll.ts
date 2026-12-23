@@ -24,10 +24,10 @@ export function pageScroller(): { element: Element; top: number } {
  * as long as that takes. Looked for afresh each frame, since a row can be
  * redrawn as the table narrows.
  */
-export function holdInPlace(find: () => Element | null, ms = 400) {
+export function holdInPlace(find: () => Element | null) {
   const start = find()?.getBoundingClientRect().top;
   if (start === undefined) return;
-  const until = performance.now() + ms;
+  const until = performance.now() + 400;
   const step = () => {
     const now = find()?.getBoundingClientRect().top;
     if (now === undefined) return;

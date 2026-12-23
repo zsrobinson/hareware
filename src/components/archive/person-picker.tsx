@@ -53,11 +53,15 @@ export function PersonPicker({
       .filter((name) => !wanted || searchable(name).includes(wanted))
       .slice(0, SHOWN);
     const known = people.some((name) => same(name, typed));
+    /* someone not credited yet, as typed. Enter takes the first: a word is
+       a search, but a first and last name are the person meant, not whoever
+       has a longer name that starts the same */
+    const fresh = typed && !known ? [typed] : [];
     return [
       ...(none !== undefined && !typed ? [""] : []),
-      ...matches,
-      /* someone not credited yet, as typed */
-      ...(typed && !known ? [typed] : []),
+      ...(typed.includes(" ")
+        ? [...fresh, ...matches]
+        : [...matches, ...fresh]),
     ];
   }, [people, typed, none]);
 

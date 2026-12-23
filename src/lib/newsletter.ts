@@ -1,3 +1,5 @@
+import { parseDocument } from "./services/wordpress/parse-document";
+
 /*
   The weekly club email, as the HTML the secretary pastes into Gmail. It is
   built as one string so the preview and the copy are the same thing: Gmail
@@ -89,4 +91,20 @@ ${paragraphs(note) || "<p>[EMAIL BODY]</p>"}
 <table>
 ${rows}
 </table>`;
+}
+
+/**
+ * the newsletter as plain text, for an email program that takes no html. A
+ * document that is not on a page has no `innerText` to say where lines end, so
+ * they are ended here
+ */
+export function newsletterText(html: string) {
+  const { body } = parseDocument(
+    `<!doctype html><html><body>${html.replace(/\s+/g, " ")}</body></html>`,
+  );
+  for (const end of body.querySelectorAll("br, p, div, tr")) end.after("\n");
+  return body.textContent
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }

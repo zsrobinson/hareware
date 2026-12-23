@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { UsersRoundIcon } from "lucide-react";
 import { useMemo } from "react";
 import { DataTable, sortable } from "~/components/data-table";
-import { SidePanel, useIsPhone, useRoomBesidePanel } from "~/components/panel";
+import { SidePanel, useIsPhone } from "~/components/panel";
 import { ROLE_NAMES, ROLES, type Role } from "~/lib/credits/labels";
 import { peopleOf, type Contribution, type Person } from "~/lib/credits/person";
 import { sortSections } from "~/lib/credits/sections";
@@ -22,6 +22,7 @@ import { Choice } from "./choice";
 import { ExplorerPage, type TableViewProps } from "./explorer";
 import { ViewHeading } from "./view-heading";
 import { formatDate, formatMonth } from "./dates";
+import { chosenArticles } from "./filter-words";
 import { isRolling, periodNamed, PRESETS, type FilterState } from "./filters";
 import {
   articleHref,
@@ -46,6 +47,7 @@ const count = (
   const label = COLUMN_NAMES[id];
   return {
     id,
+    size: id === "contributions" ? 128 : 88,
     accessorFn: (row) =>
       id === "contributions" ? row.contributions : row.counts[id],
     header: ({ column }) => (
@@ -82,6 +84,7 @@ const SHOWS = MINIMUMS.map((n) => ({
 const EVERY_COLUMN: ColumnDef<PersonRow, unknown>[] = [
   {
     id: "name",
+    size: 226,
     accessorKey: "name",
     header: sortable(COLUMN_NAMES.name),
     meta: { csvHeader: COLUMN_NAMES.name },
@@ -94,7 +97,7 @@ const EVERY_COLUMN: ColumnDef<PersonRow, unknown>[] = [
           ? by
           : null;
       return (
-        <RowOpener rowKey={row.original.name}>
+        <RowOpener rowKey={row.original.name} className="whitespace-normal">
           <span className="font-medium">{row.original.name}</span>
           {row.original.bylines.length > 0 && (
             <span className="text-muted-foreground block text-xs">
@@ -116,6 +119,7 @@ const EVERY_COLUMN: ColumnDef<PersonRow, unknown>[] = [
   count("other"),
   {
     id: "sections",
+    size: 140,
     accessorFn: (row) => row.sections.join(", "),
     header: sortable(COLUMN_NAMES.sections),
     meta: { csvHeader: COLUMN_NAMES.sections },
@@ -129,6 +133,7 @@ const EVERY_COLUMN: ColumnDef<PersonRow, unknown>[] = [
   },
   {
     id: "roles",
+    size: 108,
     accessorFn: (row) =>
       ROLES.filter((role) => row.counts[role] > 0)
         .map((role) => ROLE_NAMES[role])
@@ -141,6 +146,7 @@ const EVERY_COLUMN: ColumnDef<PersonRow, unknown>[] = [
   },
   {
     id: "first",
+    size: 120,
     accessorKey: "first",
     header: sortable(COLUMN_NAMES.first),
     meta: { csvHeader: COLUMN_NAMES.first },
@@ -152,6 +158,7 @@ const EVERY_COLUMN: ColumnDef<PersonRow, unknown>[] = [
   },
   {
     id: "last",
+    size: 104,
     accessorKey: "last",
     header: sortable(COLUMN_NAMES.last),
     meta: { csvHeader: COLUMN_NAMES.last },
@@ -163,19 +170,25 @@ const EVERY_COLUMN: ColumnDef<PersonRow, unknown>[] = [
   },
 ];
 
-/* what a narrower table leaves out until someone asks for it, so none of
-   it is cut off at the edge: beside a panel on a smaller laptop, and on a
-   phone */
-const BESIDE_PANEL = ["other", "sections", "roles", "first", "last"];
-const ON_PHONE = ["writer", "image", ...BESIDE_PANEL];
+/* what a table too narrow for every column leaves out first to last, so none
+   is cut off at its edge: on a tablet, or beside a panel. A phone, all */
+const DROP = ["other", "sections", "roles", "first", "last", "image", "writer"];
 
 /**
  * what the filters narrow a count to, as words after it: "in News in the last
  * 3 months". Empty when only a role is chosen, which the count's breakdown
  * names, and when nothing is
  */
-function scopeOf({ sections, preset, from, to }: FilterState): string {
+function scopeOf({
+  articles,
+  sections,
+  preset,
+  from,
+  to,
+}: FilterState): string {
   const parts: string[] = [];
+  /* a mark's own few, which may leave out others of theirs on these dates */
+  if (articles.length > 0) parts.push(`on the ${chosenArticles(articles)}`);
   if (sections.length > 0)
     parts.push(
       sections.length <= 2
@@ -219,7 +232,6 @@ function People({
   minimumEdited,
 }: TableViewProps) {
   const phone = useIsPhone();
-  const roomy = useRoomBesidePanel();
   const { open } = openRow;
   const columns = useMemo(
     () =>
@@ -265,7 +277,8 @@ function People({
   const narrowed =
     Boolean(filters.from || filters.to) ||
     filters.sections.length > 0 ||
-    filters.roles.length > 0;
+    filters.roles.length > 0 ||
+    filterState.articles.length > 0;
 
   const show = (
     <Choice
@@ -288,7 +301,7 @@ function People({
       <DataTable
         columns={columns}
         data={rows}
-        searchable={false}
+        chosenBy={[filters, only, minimum]}
         empty="Nobody matches these filters."
         csv="people"
         sorting={sorting}
@@ -304,16 +317,15 @@ function People({
         selected={(row) => row.name === open}
         /* the column a table is sorted by is never one it leaves out; a
            phone writes a date sorted by under the name instead */
-        hidden={(phone
-          ? ON_PHONE
-          : person && !roomy
-            ? BESIDE_PANEL
-            : []
-        ).filter(
-          (id) =>
-            id !== sorting[0]?.id ||
-            (phone && (id === "first" || id === "last")),
-        )}
+        hidden={
+          phone
+            ? DROP.filter(
+                (id) =>
+                  id !== sorting[0]?.id || id === "first" || id === "last",
+              )
+            : undefined
+        }
+        drop={DROP}
         caption={
           <ViewHeading
             title={heading.title}
@@ -468,7 +480,7 @@ function PersonPanel({
                 </a>
                 <p className="text-muted-foreground text-xs">
                   {formatDate(article.publishedAt)} ·{" "}
-                  <SectionName section={article.section} /> ·{" "}
+                  <SectionName className="ml-0.5" section={article.section} /> ·{" "}
                   {theirs.map((c) => ROLE_NAMES[c.role]).join(", ")}
                   {as && <> · as {as}</>}
                 </p>

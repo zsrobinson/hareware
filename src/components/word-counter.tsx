@@ -248,7 +248,7 @@ export function WordCounter() {
                         />
                       )}
                     </TableCell>
-                    <TableCell className="text-muted-foreground text-right align-top tabular-nums">
+                    <TableCell className="text-muted-foreground text-right align-top leading-relaxed tabular-nums">
                       {row.blank ? null : row.foreign ? (
                         <span className="select-none">Not a Hare link</span>
                       ) : row.words === null ? (

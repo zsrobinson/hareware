@@ -18,8 +18,8 @@ export default defineConfig({
   // these become _redirects rules, which the asset server answers with a 301
   // and without the Worker. the front door is the tool people came for. the
   // old admin urls are in Discord messages the bot has already posted, and
-  // one of them is what an alert tells somebody to go and read; the reminder,
-  // its log and its commands are all one page now
+  // one of them is what an alert tells somebody to go and read; the reminder
+  // and its log are one page now, and the bot's commands are gone
   redirects: {
     "/": "/generate",
     "/admin": "/reminder",
@@ -49,10 +49,10 @@ export default defineConfig({
     prerenderEnvironment: "node",
   }),
 
-  // opt-in rather than prefetchAll: a link marked data-astro-prefetch has its
-  // page fetched on hover. the pages are static shells, so that reads nothing
-  // from WordPress; Instagram Posts reads the article itself on hover
-  prefetch: { prefetchAll: false, defaultStrategy: "hover" },
+  // left unset, the router fetches every link's page on hover, for nothing:
+  // pages are served to be checked again on every visit, so the click asks
+  // for the page anyway. Instagram Posts reads the article itself on hover
+  prefetch: { prefetchAll: false },
 
   vite: {
     plugins: [tailwindcss()],
@@ -62,13 +62,15 @@ export default defineConfig({
     define: { __APP_VERSION__: JSON.stringify(version()) },
 
     /*
-      the browser's code in a few chunks rather than sixty. every page is a
+      the browser's code in a few chunks rather than ninety. every page is a
       static shell whose island asks WordPress itself (ADR 0012), and each
       chunk an island imports is another round trip before it can draw: split
       finely, the slides waited about a second behind the chain of imports.
       ~/lib/preload-islands now asks for them all with the HTML, and this
-      keeps that to about a dozen files. the Worker's own bundle is left as
-      it is
+      keeps that to about two dozen files. A chunk pulls in what its modules
+      import, so a group named for one page's library can carry React with it
+      and be loaded by every page: group what pages share, and leave the rest
+      beside the page that uses it. the Worker's own bundle is left as it is
     */
     environments: {
       client: {
@@ -77,21 +79,18 @@ export default defineConfig({
             output: {
               codeSplitting: {
                 groups: [
-                  /* only the archive's tables use it */
-                  {
-                    name: "table",
-                    test: /node_modules[\\/]@tanstack[\\/](react-)?table/,
-                  },
-                  /* every library but those two: modern-screenshot is
-                     imported only when slides are saved, and a group here
-                     would load it with every page */
+                  /* the libraries most pages use, by how many islands and
+                     scripts import each. The archive's tables, the print
+                     page's slider and modern-screenshot fall short of it */
                   {
                     name: "vendor",
-                    test: /node_modules[\\/](?!modern-screenshot|@tanstack[\\/](react-)?table)/,
+                    test: /node_modules[\\/]/,
+                    minShareCount: 5,
                   },
+                  /* not the archive's own logic, nor Mixam's */
                   {
                     name: "shared",
-                    test: /src[\\/](lib|components[\\/]ui)[\\/]/,
+                    test: /src[\\/](lib[\\/](?!credits|services[\\/]mixam)|components[\\/]ui[\\/])/,
                   },
                 ],
               },

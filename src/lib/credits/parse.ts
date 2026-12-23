@@ -17,8 +17,8 @@ export type CreditLine = {
   printed: string;
   /** the people credited, in order. Empty when nothing in `printed` parsed */
   names: string[];
-  /** parts of `printed` read as description rather than a name */
-  asides: string[];
+  /** what stands where a name would and was not read as one: "cover image" */
+  skipped: string[];
 };
 
 /** a credit paragraph is short; a body paragraph mentioning "By:" is not */
@@ -73,26 +73,61 @@ export function unrecognisedLines(texts: string[], labels: Label[]): string[] {
   );
 }
 
+/* a paragraph's text as it reads: whitespace collapsed, and without the
+   characters nobody can see (a zero-width space, a soft hyphen), which would
+   make a second person of a name pasted with one */
+const asRead = (text: string) =>
+  text
+    .replace(/[\u00ad\u200b\u200e\u200f\u2060\ufeff]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/* what a `<br>` is read as until its paragraph is whole: whitespace, and not
+   a newline, which markup may hold anywhere */
+const BREAK = "\u2028";
+/* a break with a credit after it, as Shift+Enter leaves between two. By its
+   shape, since the labels are not known yet; any other break is a space, as
+   between a label and its name, or two of the names */
+const BEFORE_CREDIT =
+  /\u2028(?=\s*(?:[^:.!?\u2028]{0,40}\b)?(?:by|credits?)\s*:)/i;
+
+/* a paragraph's text, a credit on a line of its own apart from what is above
+   it, and what is short enough to be a credit */
+const creditSized = (text: string) =>
+  text
+    .split(BEFORE_CREDIT)
+    .map(asRead)
+    .filter((line) => line && line.length <= MAX_CREDIT_LENGTH);
+
 /**
  * the text of each `<p>` short enough to be a credit, tags dropped and
- * whitespace collapsed
+ * whitespace collapsed; two credits in one `<p>`, a line each, are two
  */
 export function paragraphs(html: string): string[] {
-  return [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
-    .map((match) =>
+  return [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].flatMap((match) =>
+    creditSized(
       decodeEntities(
-        match[1]!.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""),
-      )
-        .replace(/[\s\u00a0]+/g, " ")
-        .trim(),
-    )
-    .filter((text) => text && text.length <= MAX_CREDIT_LENGTH);
+        match[1]!.replace(/<br\s*\/?>/gi, BREAK).replace(/<[^>]+>/g, ""),
+      ),
+    ),
+  );
 }
 
-/* the elements whose text is prose: the blocks the Word Counter counts */
-const PROSE = new Set(["P", "H2", "H3", "LI"]);
-/* where one run of text ends and the next begins; any other element is
-   inline, and "wo<em>r</em>d" is one word */
+/* the elements whose text is prose: the blocks the Word Counter counts, but
+   for tables, which WordPress frames as figures, and quotes in no paragraph */
+const PROSE = new Set([
+  "P",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "LI",
+  "DT",
+  "DD",
+  "PRE",
+]);
 /* not the article's prose, whatever paragraphs they hold: captions, the
    classic editor's and the block editor's, and what a figure frames (an
    image, a pull quote repeating the text, a table) or an embed shows */
@@ -112,11 +147,13 @@ const NOT_PROSE = [
   "noscript",
   "template",
 ].join(", ");
+/* where one run of text ends and the next begins; any other element is
+   inline, and "wo<em>r</em>d" is one word */
 const BLOCK =
   /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DD|DIV|DL|DT|FIGCAPTION|FIGURE|FOOTER|H[1-6]|HEADER|HR|LI|OL|P|PRE|SECTION|TABLE|TBODY|TD|TH|THEAD|TR|UL)$/;
 
 /**
- * a post's prose: the words of its paragraphs, subheadings and list items,
+ * a post's prose: the words of its paragraphs, subheadings, lists and verse,
  * each run of text ending where a block does, and a block inside another
  * counted once; and the paragraphs among them short enough to be credit
  * lines. Captions and embeds are not prose, even in a `<p>`. Credit lines
@@ -149,17 +186,14 @@ export function bodyProse(html: string): {
       if ((child as Element).matches(NOT_PROSE)) continue;
       const tag = (child as Element).tagName.toUpperCase();
       if (tag === "BR") {
-        run += " ";
+        run += BREAK;
         continue;
       }
       const block = BLOCK.test(tag);
       if (block) end();
       walk(child, prose || PROSE.has(tag));
       /* a paragraph holds no block, so its run is its text whole */
-      if (tag === "P") {
-        const text = run.replace(/[\s\u00a0]+/g, " ").trim();
-        if (text && text.length <= MAX_CREDIT_LENGTH) paragraphs.push(text);
-      }
+      if (tag === "P") paragraphs.push(...creditSized(run));
       if (block) end();
     }
   };
@@ -194,8 +228,9 @@ function labelMatcher(labels: Label[]) {
 }
 
 function compileMatcher(labels: Label[]) {
+  /* spaces collapsed, as they are in the paragraphs it is matched to */
   const byKey = new Map(
-    labels.map((label) => [label.label.trim().toLowerCase(), label]),
+    labels.map((label) => [asRead(label.label).toLowerCase(), label]),
   );
   if (byKey.size === 0) return undefined;
 
@@ -216,31 +251,29 @@ function compileMatcher(labels: Label[]) {
  * The people in a printed credit. "Testudo, as told to Seth Buus" credits Seth
  * Buus; "Godzilla (Translated by Joseph Kleinman)" credits Joseph Kleinman;
  * any other parenthesis, and any piece starting in lower case ("cover image"),
- * is an aside.
+ * is not a name. The last may still be someone who writes theirs that way, so
+ * those are `skipped`, to be looked at, rather than dropped.
  */
-export function names(printed: string): { names: string[]; asides: string[] } {
-  const asides: string[] = [];
+export function names(printed: string): Pick<CreditLine, "names" | "skipped"> {
   let text = printed;
 
-  const toldTo = /^(.*?),?\s+as told to\s+(.+)$/i.exec(text);
-  if (toldTo) {
-    asides.push(`${toldTo[1]!.trim()}, as told to`);
-    text = toldTo[2]!;
-  }
+  const toldTo = /^.*?,?\s+as told to\s+(.+)$/i.exec(text);
+  if (toldTo) text = toldTo[1]!;
 
-  const translated = /^(.*?)\(\s*translated by\s+([^)]+)\)(.*)$/i.exec(text);
-  if (translated) {
-    asides.push(`${translated[1]!.trim()} (translated)`);
-    text = `${translated[2]}${translated[3]}`;
-  }
+  const translated = /^.*?\(\s*translated by\s+([^)]+)\)(.*)$/i.exec(text);
+  if (translated) text = `${translated[1]}${translated[2]}`;
 
-  text = text.replace(/\(([^)]*)\)/g, (_, inside: string) => {
-    asides.push(inside.trim());
-    return "";
-  });
+  text = text
+    .replace(/\([^)]*\)/g, "")
+    /* "Ada Example, Jr." is one person, the one "Ada Example Jr." is */
+    .replace(/,\s*(jr|sr|ii|iii|iv)\b\.?(?=\s*(?:[,;&]|and\b|$))/gi, " $1");
 
   const found: string[] = [];
-  for (const piece of text.split(/;|,|\s+&\s+|\s+and\s+/i)) {
+  const skipped: string[] = [];
+  /* an "&" with no space around it joins two names, but not initials (Q&A) */
+  for (const piece of text.split(
+    /;|,|\s+&\s*|&\s+|(?<=\p{L}{2})&(?=\p{L}{2})|\s+and\s+/iu,
+  )) {
     const name = piece
       .replace(/^\s*and\s+/i, "")
       .replace(/[\s.:*]+$/, "")
@@ -249,9 +282,8 @@ export function names(printed: string): { names: string[]; asides: string[] } {
 
     /* a name starts with a capital or a digit (7 Orange Crushes); "cover
        image" and "in memoriam for …" do not */
-    if (/^[\p{Ll}]/u.test(name)) asides.push(name);
-    else found.push(name);
+    (/^\p{Ll}/u.test(name) ? skipped : found).push(name);
   }
 
-  return { names: found, asides };
+  return { names: found, skipped };
 }

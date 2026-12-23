@@ -1,6 +1,6 @@
 /*
-  /api/stats/: Jetpack's view counts for the board, answered in src/worker.ts
-  ahead of Astro, as /api/wordpress is, since all it does is forward a GET
+  /api/stats/: Jetpack's view counts for the board, answered in
+  ~/server/forward, as /api/wordpress is, since all it does is forward a GET
   (ADR 0012). The gate's own Discord lookup is the one thing it asks first.
 */
 

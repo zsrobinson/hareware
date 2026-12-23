@@ -19,7 +19,7 @@ WordPress API, and never appears in language a club member reads, except in
 
 ## Words and views
 
-An Article's **words** are its prose: paragraphs, subheadings and list items,
+An Article's **words** are its prose: paragraphs, subheadings, lists and verse,
 less its credit lines. Captions and embeds are not counted.
 
 Its **views** are how often Jetpack counted it read, by month, from January 2023. Views that could not be read are _unavailable_, never zero: zero means
@@ -94,12 +94,12 @@ articles, which can include another semester's, and says so.
 ## View
 
 One way of looking at a table, Articles or People: as a table, a chart or a
-pivot, on a range and filters it opens on. Each table is a page, and its views are its
-tabs ([ADR 0014](docs/adr/0014-views-are-declarations.md)). Views are the
-board's: rows of the Sheet's Views tab, which any member changes, adds,
+pivot, on a range and filters it opens on. Each table is a page, and its views
+are its tabs ([ADR 0014](docs/adr/0014-views-are-declarations.md)). Views are
+the board's: rows of the Sheet's Views tab, which any member changes, adds,
 renames, moves or deletes from the page, for everyone
-([ADR 0015](docs/adr/0015-views-are-shared-in-the-sheet.md)). Say "view",
-never "report", "dashboard" or "saved view": every view is saved.
+([ADR 0015](docs/adr/0015-views-are-shared-in-the-sheet.md)). Say "view", never
+"report", "dashboard" or "saved view": every view is saved.
 
 The **starter set** is what a page shows while the Sheet has no views for
 it, declared in `src/components/archive/views.ts`; the first change anyone
@@ -111,10 +111,10 @@ takes it back to the view as saved, and **Save for everyone** keeps the
 edits as the view. Edits belong to their view: choosing another drops them,
 which Undo brings back. A link carries a view's edits, so it opens edited.
 
-A **pivot** is rows by columns, each cut by a dimension (a period, a section,
-a role, a person, when they joined, or semesters since), every cell a number or a share of
-its row, its column or the total, with totals of both. Say "pivot", never
-"crosstab" or "matrix".
+A **pivot** is rows by columns, each cut by a dimension (a period, a section, a
+role, a person, when they joined, or semesters since), every cell a number or a
+share of its row, its column or the total, with totals of both. Say "pivot",
+never "crosstab" or "matrix".
 
 A **slice** is what one mark of a chart or one cell or total of a pivot
 counts, which opens beside it and, as filters, on either table. Its list is
@@ -139,27 +139,29 @@ WordPress does not, and the board's views:
 
 HareWare reads it on every load and writes it from the signed-in pages, so
 nobody needs to open it in normal use. It holds corrections and views only,
-never a copy of WordPress. What is in it is private: it never appears on WordPress, in the
-repository, in the log, or on a page anyone outside the Editorial Board can
-reach.
+never a copy of WordPress. What is in it is private: it never appears on
+WordPress, in the repository, in the log, or on a page anyone outside the
+Editorial Board can reach.
 
 ## Problem
 
 Something about a published Article that HareWare cannot read: no writing or
 image credit, a line shaped like a credit that no label matches or that lacks
-its colon, a credit line
-with no readable name, a "name" that reads like a sentence, or no Section. The
-fix for those is almost always in WordPress, where readers see it too. The one
-answered in HareWare instead is a pen name printed again with nobody said for it
-on this Article. Two names a letter apart, like "Cleo Dombroksy" and "Cleo
-Dombrosky", are pointed out alongside, and so are names first credited in the
-last 30 days, in case one is a pen name.
+its colon, a credit line with no readable name, part of one that is not read as
+a name (a name in lower case, or an aside such as "cover image"), a "name" that
+reads like a sentence, or no Section. The fix for those is almost always in
+WordPress, where readers see it too. Two are answered in HareWare instead: a pen
+name printed again with nobody said for it on this Article, and one the Sheet
+says who is but the Article no longer prints, as when its spelling was
+corrected. Two names a letter apart, like "Cleo Dombroksy" and "Cleo Dombrosky",
+are pointed out alongside, and so are names first credited in the last 30 days,
+in case one is a pen name.
 
 ## Duty Roster
 
-Who posts to Instagram on a given day of the week: six Discord roles, one per weekday and one for the weekend, set once
-a semester. Anyone with Manage Roles can change it, and the reminder pings the
-role for the day rather than a person.
+Who posts to Instagram on a given day of the week: six Discord roles, one per
+weekday and one for the weekend, set once a semester. Anyone with Manage Roles
+can change it, and the reminder pings the role for the day rather than a person.
 
 ## Social Reminder
 
@@ -179,5 +181,5 @@ reminder did not run", never "the job failed".
 One thing HareWare did, as recorded in the log: a run of an automation, a manual
 trigger, a press of a "Not posted" button, or a change to the Sheet. Each
 records what happened and, where there was one, the Discord user behind it. A
-Sheet change is logged by kind and post id, or page and view id, only: the log never carries a real
-name.
+Sheet change is logged by kind and post id, or page and view id, only: the log
+never carries a real name.

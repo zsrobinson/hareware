@@ -6,12 +6,16 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { useLayoutState } from "~/lib/layout-state";
+import { LoaderCircleIcon } from "lucide-react";
+import { useLayoutState, type LayoutState } from "~/lib/layout-state";
 import { ContentSlide } from "./content-slide";
 import { FitWidth } from "./fit-width";
-import { LoaderCircle } from "./loader-circle";
 import { OptionsForm } from "./options-form";
 import { TitleSlide } from "./title-slide";
+
+/** one clear pixel */
+const BLANK =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 /*
   The form beside the slides it shapes. A phone (or any narrow column) puts the
@@ -36,69 +40,31 @@ export function GeneratePage({
 }) {
   const state = useLayoutState();
   const [isOverflowing, setIsOverflowing] = useState(false);
-  /* a render that fails would otherwise leave "Rendering" up for good */
-  const [renderFailed, setRenderFailed] = useState(false);
-
   const titleSlideRef = useRef<HTMLDivElement>(null);
   const contentSlideRef = useRef<HTMLDivElement>(null);
   const titleSlideImgRef = useRef<HTMLImageElement>(null);
   const contentSlideImgRef = useRef<HTMLImageElement>(null);
 
-  // on layout change, clear previous images
-  useEffect(() => {
-    if (state.renderImages) {
-      titleSlideImgRef.current!.src = "";
-      contentSlideImgRef.current!.src = "";
-    }
-  }, [state]);
-
-  // on layout change, generate new images, once the edits pause. the renderer
-  // is imported here so it does not delay hydration
-  useEffect(() => {
-    if (!state.renderImages) return;
-
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      setRenderFailed(false);
-
-      void (async () => {
-        const { domToPng } = await import("modern-screenshot");
-        if (cancelled) return;
-
-        const titleNode = titleSlideRef.current;
-        const contentNode = contentSlideRef.current;
-        if (!titleNode || !contentNode) return; // unmounted while importing
-
-        /* the slide's own size, not its size on screen: a phone shows it
-           scaled down, and the saved image must not shrink with it */
-        const render = (node: HTMLElement) =>
-          domToPng(node, {
-            scale: 4,
-            width: node.offsetWidth,
-            height: node.offsetHeight,
-          });
-        const [titleURI, contentURI] = await Promise.all([
-          render(titleNode),
-          render(contentNode),
-        ]);
-        if (cancelled) return;
-
-        // unmounting mid-render nulls these without setting `cancelled`
-        if (titleSlideImgRef.current) titleSlideImgRef.current.src = titleURI;
-        if (contentSlideImgRef.current)
-          contentSlideImgRef.current.src = contentURI;
-      })().catch((error: unknown) => {
-        console.error("could not render the slides", error);
-        if (!cancelled) setRenderFailed(true);
-      });
-    }, 300);
-
-    // a newer layout, or leaving the page, supersedes this run
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [state]);
+  /* an edit to one slide leaves the other's image alone: these are the
+     options each does not show, so one added later redraws both */
+  const titleImage = useSlideImage(
+    titleSlideRef,
+    titleSlideImgRef,
+    without(state, ["paragraphShift"]),
+    imageURI,
+  );
+  const contentImage = useSlideImage(
+    contentSlideRef,
+    contentSlideImgRef,
+    without(state, [
+      "title",
+      "titleSize",
+      "articleByline",
+      "imageByline",
+      "bylineSize",
+    ]),
+    children,
+  );
 
   // set the title and bylines on mount and clear them on unmount: the store
   // outlives this island across client-side navigation
@@ -132,7 +98,7 @@ export function GeneratePage({
               label="Title slide"
               imgRef={titleSlideImgRef}
               rendering={state.renderImages}
-              failed={renderFailed}
+              failed={titleImage.failed}
             >
               <TitleSlide imageURI={imageURI} ref={titleSlideRef} />
             </Slide>
@@ -140,12 +106,19 @@ export function GeneratePage({
               label="Content slide"
               imgRef={contentSlideImgRef}
               rendering={state.renderImages}
-              failed={renderFailed}
+              failed={contentImage.failed}
             >
               <ContentSlide ref={contentSlideRef}>{children}</ContentSlide>
             </Slide>
           </div>
 
+          {state.renderImages &&
+            (titleImage.missing || contentImage.missing) && (
+              <p role="alert" className="text-destructive text-sm">
+                A picture didn't load, so it's missing from the slide. Reload
+                the page to try again.
+              </p>
+            )}
           <p className="text-muted-foreground text-sm">
             {state.renderImages ? (
               <>
@@ -169,6 +142,84 @@ export function GeneratePage({
       </div>
     </div>
   );
+}
+
+/** the options, but for some, as text to compare */
+const without = (state: LayoutState, some: (keyof LayoutState)[]) =>
+  JSON.stringify({
+    ...state,
+    ...Object.fromEntries(some.map((option) => [option, undefined])),
+  });
+
+/** makes the image of one slide: cleared when the options or the article it
+    shows change, and drawn again once the edits pause */
+function useSlideImage(
+  slideRef: RefObject<HTMLDivElement | null>,
+  imgRef: RefObject<HTMLImageElement | null>,
+  options: string,
+  article: ReactNode,
+) {
+  const on = useLayoutState((state) => state.renderImages);
+  /* a render that fails would otherwise leave "Rendering" up for good */
+  const [failed, setFailed] = useState(false);
+  /* the renderer leaves a picture it cannot fetch out, and says nothing */
+  const [missing, setMissing] = useState(false);
+  /* counts the fonts to land: one that lands late lays the slide out again,
+     with nothing edited */
+  const [fonts, setFonts] = useState(0);
+  useEffect(() => {
+    const landed = () => setFonts((times) => times + 1);
+    document.fonts?.addEventListener("loadingdone", landed);
+    return () => document.fonts?.removeEventListener("loadingdone", landed);
+  }, []);
+
+  useEffect(() => {
+    if (!on) return;
+    imgRef.current!.src = "";
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      setFailed(false);
+
+      void (async () => {
+        /* imported here so it does not delay hydration */
+        const { domToPng } = await import("modern-screenshot");
+        const node = slideRef.current;
+        if (cancelled || !node) return; // unmounted while importing
+
+        let left = false;
+        const uri = await domToPng(node, {
+          scale: 4,
+          /* the slide's own size, not its size on screen: a phone shows it
+             scaled down, and the saved image must not shrink with it */
+          width: node.offsetWidth,
+          height: node.offsetHeight,
+          fetch: {
+            placeholderImage: () => {
+              left = true;
+              return BLANK;
+            },
+          },
+        });
+        if (cancelled) return;
+        setMissing(left);
+
+        // unmounting mid-render nulls this without setting `cancelled`
+        if (imgRef.current) imgRef.current.src = uri;
+      })().catch((error: unknown) => {
+        console.error("could not render the slide", error);
+        if (!cancelled) setFailed(true);
+      });
+    }, 300);
+
+    // a newer layout, or leaving the page, supersedes this run
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [slideRef, imgRef, on, options, article, fonts]);
+
+  return { failed, missing };
 }
 
 /** one slide, shown to fit its column, with its saved image laid over it */
@@ -203,12 +254,17 @@ function Slide({
                   </span>
                 ) : (
                   <>
-                    <LoaderCircle className="animate-spin" />
+                    <LoaderCircleIcon className="animate-spin" />
                     Rendering
                   </>
                 )}
               </div>
-              <img className="absolute top-0 left-0 z-20 w-full" ref={imgRef} />
+              {/* a copy of the slide under it, which is what is read out */}
+              <img
+                alt=""
+                className="absolute top-0 left-0 z-20 w-full"
+                ref={imgRef}
+              />
             </>
           )}
         </div>

@@ -4,21 +4,20 @@
 /**
  * Everything the worker reads from its environment.
  *
- * Two kinds live here. **Secrets** are set with `npx wrangler versions secret
- * put <NAME>` and belong in production; plain `wrangler secret put` refuses
- * unless the latest version happens to be the deployed one. **Switches** are
- * for exercising the reminders and belong in `.dev.vars` only — every one of
- * them changes behaviour in a way nobody wants running unattended.
+ * Two kinds live here. **Secrets** belong in production; docs/runbook.md says
+ * how to set one. **Switches** are for exercising the reminders and belong in
+ * `.dev.vars` only — every one of them changes behaviour in a way nobody wants
+ * running unattended.
  *
  * Every value is optional. A reminder whose secret is missing returns a line
  * saying which one and does nothing, so the worker runs clean with none of
  * them set and starts working the moment they appear. Nothing here throws.
  *
  * Settings that are not secret — the duty roster's role ids, the reminder
- * hour, HareWare's own origin — are constants in
- * `~/lib/automations/config`, not variables. They change about once a year and a
- * one-line pull request is a cheaper way to change them than a store nobody
- * remembers exists.
+ * hour, HareWare's own origin — are constants in `~/lib/automations/config` and
+ * `~/lib/services/discord/config`, not variables. They change about once a year
+ * and a one-line pull request is a cheaper way to change them than a store
+ * nobody remembers exists.
  */
 interface HareWareEnv {
   /* ---- bindings ---------------------------------------------------------- */
@@ -134,9 +133,8 @@ interface HareWareEnv {
 
 /*
   `Env` is what a worker handler is handed; `Cloudflare.Env` is what
-  `cloudflare:workers` types its `env` export as. astro v6 removed
-  `locals.runtime.env` — the getter now exists only to throw — so routes read
-  the module, and both names have to carry these
+  `cloudflare:workers` types its `env` export as, which the routes read. both
+  names have to carry these
 */
 interface Env extends HareWareEnv {}
 

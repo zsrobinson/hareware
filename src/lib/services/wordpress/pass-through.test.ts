@@ -96,3 +96,22 @@ test("a fresh read reaches WordPress past its cache, and is kept nowhere", async
   );
   expect(response.headers.get("cache-control")).toBe("no-store");
 });
+
+/* a throttled WordPress.com has answered 200 with an HTML page: kept, it would
+   be everyone's answer for a minute; as a 502 the browser asks WordPress itself */
+test("a page of HTML with a 200 is a failure, kept nowhere", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response("<html>Too Many Requests</html>", {
+          headers: { "content-type": "text/html" },
+        }),
+    ),
+  );
+  const response = await passThrough(at("/api/wordpress/wp/v2/posts?page=1"));
+
+  expect(response.status).toBe(502);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.text()).not.toContain("<html>");
+});

@@ -66,6 +66,7 @@ function Problems({ archive, filters, refresh, filterNote }: ViewProps) {
   const similar = pairs.filter((pair) => !pair.ignored);
   const different = pairs.filter((pair) => pair.ignored);
 
+  const canEdit = archive.sheet.status === "read";
   const ignoring = useRemovals(open, (article) => String(article.id));
   const separating = useRemovals(similar, (pair) => pair.names.join("|"));
 
@@ -135,7 +136,7 @@ function Problems({ archive, filters, refresh, filterNote }: ViewProps) {
                   key={key}
                   article={item}
                   ignoreRef={ignoring.focusBack(key)}
-                  onIgnore={() => ignore(item)}
+                  onIgnore={canEdit ? () => ignore(item) : undefined}
                   onLeave={() => (away.current = true)}
                 />
               ),
@@ -164,7 +165,7 @@ function Problems({ archive, filters, refresh, filterNote }: ViewProps) {
                   key={key}
                   pair={item}
                   separateRef={separating.focusBack(key)}
-                  onSeparate={() => separate(item)}
+                  onSeparate={canEdit ? () => separate(item) : undefined}
                 />
               ),
             )}
@@ -260,7 +261,8 @@ function ArticleProblems({
   onLeave,
 }: {
   article: ArchiveArticle;
-  onIgnore: () => void;
+  /** absent while the Sheet, which holds it, cannot be read */
+  onIgnore?: () => void;
   ignoreRef: (element: HTMLElement | null) => void;
   onLeave: () => void;
 }) {
@@ -279,7 +281,7 @@ function ArticleProblems({
           </a>
           <p className="text-muted-foreground text-sm">
             {formatDate(article.publishedAt)} ·{" "}
-            <SectionName section={article.section} />
+            <SectionName className="ml-0.5" section={article.section} />
           </p>
         </div>
         <ul className="space-y-1.5 text-sm">
@@ -294,7 +296,8 @@ function ArticleProblems({
                   {problem.label ? `Add “${problem.label}:”` : "Add the label"}
                 </a>
               )}
-              {problem.kind === "pen-name-again" && (
+              {(problem.kind === "pen-name-again" ||
+                problem.kind === "pen-name-gone") && (
                 <a
                   href={articleHref(article.id, trail)}
                   className="text-muted-foreground hover:text-foreground ml-2 underline underline-offset-4"
@@ -302,11 +305,21 @@ function ArticleProblems({
                   Say who
                 </a>
               )}
+              {problem.kind === "pen-name-gone" && (
+                <a
+                  href="/settings"
+                  className="text-muted-foreground hover:text-foreground ml-2 underline underline-offset-4"
+                >
+                  Remove the old one
+                </a>
+              )}
               {(problem.kind === "unrecognised" ||
                 problem.kind === "no-colon" ||
                 problem.kind === "unparsed" ||
                 problem.kind === "odd-name" ||
-                problem.kind === "pen-name-again") && (
+                problem.kind === "skipped" ||
+                problem.kind === "pen-name-again" ||
+                problem.kind === "pen-name-gone") && (
                 <span className="text-muted-foreground mt-1 block border-l-2 pl-2 text-[13px] break-words">
                   {problem.detail}
                 </span>
@@ -325,15 +338,17 @@ function ArticleProblems({
         >
           Edit in WordPress <ExternalLinkIcon />
         </a>
-        <Button
-          ref={ignoreRef}
-          variant="ghost"
-          className="text-muted-foreground"
-          onClick={onIgnore}
-          title="Hide this article's problems; it stays in every count"
-        >
-          Ignore
-        </Button>
+        {onIgnore && (
+          <Button
+            ref={ignoreRef}
+            variant="ghost"
+            className="text-muted-foreground"
+            onClick={onIgnore}
+            title="Hide this article's problems; it stays in every count"
+          >
+            Ignore
+          </Button>
+        )}
       </div>
     </li>
   );
@@ -345,7 +360,8 @@ function PairRow({
   separateRef,
 }: {
   pair: SimilarNames;
-  onSeparate: () => void;
+  /** as `onIgnore` */
+  onSeparate?: () => void;
   separateRef: (element: HTMLElement | null) => void;
 }) {
   const trail = useTrail();
@@ -371,14 +387,16 @@ function PairRow({
           </span>
         ))}
       </span>
-      <Button
-        ref={separateRef}
-        className="text-muted-foreground"
-        variant="ghost"
-        onClick={onSeparate}
-      >
-        Different people
-      </Button>
+      {onSeparate && (
+        <Button
+          ref={separateRef}
+          className="text-muted-foreground"
+          variant="ghost"
+          onClick={onSeparate}
+        >
+          Different people
+        </Button>
+      )}
     </li>
   );
 }

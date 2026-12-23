@@ -1,7 +1,7 @@
 /* Posts when a scheduled run fails, so a broken morning does not look quiet. */
 
 import { lastOutcome } from "~/lib/log";
-import { hourLabel, type Automation } from "./registry";
+import { channelLabel, hourLabel, type Automation } from "./registry";
 import { postMessage, text } from "~/lib/services/discord/post-message";
 import { ALERT_CHANNEL_ID, HAREWARE_ORIGIN } from "./config";
 
@@ -22,7 +22,9 @@ export async function reportFailure(
     const token = env.DISCORD_BOT_TOKEN;
     if (!token) return;
 
-    const retry = `tomorrow at ${hourLabel(automation.hour)} Eastern`;
+    /* the next run looks back one day only, so it will not make up for this
+       one; and a post whose answer was lost failed here and is in the channel */
+    const retry = `It will try again tomorrow at ${hourLabel(automation.hour)} Eastern. It will not go back for what it missed today. Look in ${channelLabel(automation.channelId)} first: if today's is not there, run it by hand before then.`;
 
     await postMessage(
       token,
@@ -35,9 +37,7 @@ export async function reportFailure(
               "",
               `\`\`\`\n${clip(summary)}\n\`\`\``,
               "",
-              HAREWARE_ORIGIN
-                ? `It will try again ${retry}. [See the history](${HAREWARE_ORIGIN}/reminder)`
-                : `It will try again ${retry}.`,
+              `${retry} [See the history](${HAREWARE_ORIGIN}/reminder)`,
             ].join("\n"),
           ),
         ],
@@ -55,6 +55,6 @@ export async function reportFailure(
 }
 
 /** under Discord's 4000 characters, which a stack trace can exceed */
-function clip(summary: string, limit = 1200) {
-  return summary.length > limit ? `${summary.slice(0, limit)}…` : summary;
+function clip(summary: string) {
+  return summary.length > 1200 ? `${summary.slice(0, 1200)}…` : summary;
 }

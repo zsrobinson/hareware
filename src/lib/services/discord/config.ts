@@ -13,16 +13,23 @@ export const DISCORD_PUBLIC_KEY =
 /** The Hare */
 export const GUILD_ID = "669610151011155999";
 
-/** @Editorial Board — who may reach the admin tools */
-export const EDITORIAL_BOARD_ROLE_ID = "669611068938780673";
+/**
+ * the roles HareWare checks or pings, by the name Discord shows. A role
+ * deleted and made again has a new id
+ */
+export const DISCORD_ROLES = {
+  "Editorial Board": "669611068938780673",
+  "Monday Poster": "1545245444588961943",
+  "Tuesday Poster": "1545245519415087124",
+  "Wednesday Poster": "1545245547307212880",
+  "Thursday Poster": "1545245586276483175",
+  "Friday Poster": "1545245612310794310",
+  "Weekend Poster": "1545245632996966493",
+} as const;
 
-/** the names `defuse()` writes in place of a mention, for REMINDERS_NO_PING */
-export const ROLE_NAMES: Record<string, string> = {
-  "669611068938780673": "Editorial Board",
-  "1545245444588961943": "Monday Poster",
-  "1545245519415087124": "Tuesday Poster",
-  "1545245547307212880": "Wednesday Poster",
-  "1545245586276483175": "Thursday Poster",
-  "1545245612310794310": "Friday Poster",
-  "1545245632996966493": "Weekend Poster",
-};
+/** who may reach the admin tools */
+export const EDITORIAL_BOARD_ROLE_ID = DISCORD_ROLES["Editorial Board"];
+
+/** the name of the role with this id, where a mention would ping it */
+export const roleName = (id: string): string | undefined =>
+  Object.entries(DISCORD_ROLES).find(([, known]) => known === id)?.[0];

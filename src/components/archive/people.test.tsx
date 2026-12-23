@@ -65,6 +65,37 @@ test("a person's panel says what the filters leave of their record, and holds th
   expect(credited.parentElement!.textContent).toContain("Mask One · 1");
 });
 
+test("a person's panel says when its count is of the articles a chart's mark chose", async () => {
+  stubArchive({
+    posts: [1, 2, 3].map((id) => ({
+      id,
+      title: `Invented headline ${id}`,
+      publishedAt: `2026-10-0${id}T16:00:00Z`,
+      paragraphs: ["Article by: Ada Example"],
+    })),
+  });
+  const said = async (range: string) => {
+    window.history.replaceState(
+      null,
+      "",
+      `/people?${range}&articles=1&open=Ada+Example`,
+    );
+    render(<PeoplePage />);
+    const panel = await screen.findByRole("complementary", {
+      name: "Ada Example",
+    });
+    const text = panel.querySelector("p")!.textContent;
+    cleanup();
+    return text;
+  };
+  expect(await said("range=custom&from=2026-06-01&to=2026-12-31")).toBe(
+    "1 contribution on the 1 chosen article in Fall 2026 (1 writing)3 contributions in all · Oct 2026",
+  );
+  expect(await said("range=all")).toBe(
+    "1 contribution on the 1 chosen article (1 writing)3 contributions in all · Oct 2026",
+  );
+});
+
 test("New lists only whoever was first credited in the range, a pen name's person by their first", async () => {
   stubArchive({
     posts: [

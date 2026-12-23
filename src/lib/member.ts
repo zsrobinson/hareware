@@ -7,7 +7,7 @@ import {
   type Profile,
 } from "./services/discord/guild";
 
-export type { MemberLookup, Profile };
+export type { Profile };
 
 /** somebody's roles and profile, or why we have none */
 export async function guildMember(userId: string): Promise<MemberLookup> {

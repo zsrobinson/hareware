@@ -7,23 +7,11 @@ export const invocations = sqliteTable(
     id: integer("id").primaryKey({ autoIncrement: true }),
     /** unix seconds */
     at: integer("at").notNull(),
-    source: text("source", {
-      enum: ["cron", "manual", "button", "command"],
-    }).notNull(),
+    /* the table also holds rows of features since removed, under sources and
+       actions no longer listed here; every read names the actions it wants */
+    source: text("source", { enum: ["cron", "manual", "button"] }).notNull(),
     action: text("action", {
-      enum: [
-        "social-ping",
-        "mark-posted",
-        "sheet-edit",
-        /* written by earlier versions; rows of them may still be read */
-        "sheet-setup",
-        "sheet-ignore",
-        "meeting-reminder",
-        "article-edit",
-        "command-surface",
-        "application-sync",
-        "roster-edit",
-      ],
+      enum: ["social-ping", "mark-posted", "sheet-edit"],
     }).notNull(),
     outcome: text("outcome", {
       enum: ["ok", "skipped", "misconfigured", "failed"],

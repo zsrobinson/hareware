@@ -13,6 +13,15 @@
 export const PRODUCT_URL =
   "https://mixam.com/api/products/1/100007?santaType=QUOTE";
 
+/** how it is asked for, by ./read and by the page before ./read has loaded */
+export const PRODUCT_ASK = {
+  headers: { accept: "application/json" },
+  credentials: "omit",
+} as const;
+
+/** how long Mixam is given to answer anything */
+export const TIMEOUT_MS = 15_000;
+
 export const BINDINGS = ["STAPLED", "PUR", "WIRO", "COIL"] as const;
 export type Binding = (typeof BINDINGS)[number];
 

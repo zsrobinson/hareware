@@ -9,15 +9,22 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { ViewEdit } from "~/lib/credits/edits";
 import type { Page, StoredView } from "~/lib/credits/sheet";
-import { failureOf, Refused } from "~/lib/gated";
-import { readSheetPayload, SHEET_KEY } from "./archive-data";
+import { Refused } from "~/lib/gated";
 import { pageViews, storedOf, type PageViews } from "./saved-views";
 import type { View } from "./views";
+import {
+  Conflict,
+  inTurn,
+  post,
+  refusedWords,
+  reread,
+  Unconfirmed,
+} from "./write-sheet";
 
 export type Outcome =
   | { status: "saved" }
-  /** the Sheet answered, and its read does not show the change yet */
-  | { status: "unconfirmed"; recheck: () => Promise<Outcome> }
+  /** the Sheet took it, or `lost` its answer, and a read does not show it */
+  | { status: "unconfirmed"; lost?: string; recheck: () => Promise<Outcome> }
   /** someone changed the page's views since the copy it was based on */
   | { status: "conflict"; message: string }
   | { status: "failed"; message: string };
@@ -30,11 +37,11 @@ type Change = Omit<ViewEdit, "page" | "starter">;
  * One change, made against whichever copy of the page's views it is given:
  * the one on screen, or after a conflict the Sheet's own, to overwrite it.
  * `holds` says whether a copy read back shows it, given the `updated at`
- * the write answered with.
+ * the write answered with, or null when that answer was lost.
  */
 export type Intent = {
   edit: (copy: PageViews) => Change | null;
-  holds: (copy: PageViews, updatedAt: string) => boolean;
+  holds: (copy: PageViews, updatedAt: string | null) => boolean;
 };
 
 /* a declaration compared as data, whatever order its keys were written in */
@@ -78,23 +85,30 @@ export function saveIntent(
       copy.views.some(
         (saved) =>
           saved.view.id === view.id &&
-          saved.updatedAt === updatedAt &&
+          (updatedAt === null || saved.updatedAt === updatedAt) &&
           sameView(saved.view, view),
       ),
   };
 }
 
-/** a view added after the page's last, or put back where it was */
-export function createIntent(view: View, position?: number): Intent {
+/** a view added after the page's last, or put back where it was; to
+    `overwrite` one that has taken its id, saved over that */
+export function createIntent(
+  view: View,
+  { position, overwrite = false }: { position?: number; overwrite?: boolean },
+): Intent {
+  const over = saveIntent(view, null);
   return {
-    edit: () =>
-      ({
-        kind: "view-create",
-        id: view.id,
-        view: storedOf(view).view,
-        ...(position === undefined ? {} : { position }),
-      }) as Change,
-    holds: saveIntent(view, null).holds,
+    edit: (copy) =>
+      overwrite && ids(copy).includes(view.id)
+        ? over.edit(copy)
+        : ({
+            kind: "view-create",
+            id: view.id,
+            view: storedOf(view).view,
+            ...(position === undefined ? {} : { position }),
+          } as Change),
+    holds: over.holds,
   };
 }
 
@@ -127,7 +141,15 @@ export function reorderIntent(order: string[]): Intent {
   return {
     edit: (copy) => {
       sent = arranged(copy);
-      return { kind: "view-reorder", order: sent, basedOn: ids(copy) };
+      return {
+        kind: "view-reorder",
+        order: sent,
+        basedOn: ids(copy),
+        /* the Sheet's order has these too, and they are not to be moved */
+        unreadable: copy.unreadable
+          .map((row) => row.id)
+          .filter((id) => !ids(copy).includes(id)),
+      } as Change;
     },
     holds: (copy) =>
       copy.status === "saved" && ids(copy).join() === sent.join(),
@@ -145,16 +167,6 @@ export function restoreIntent(starter: View[]): Intent {
   };
 }
 
-/** the Sheet read again, past what the page holds, and what it now says */
-async function reread(queryClient: QueryClient, page: Page) {
-  const payload = await queryClient.fetchQuery({
-    queryKey: SHEET_KEY,
-    queryFn: readSheetPayload,
-    staleTime: 0,
-  });
-  return pageViews(payload, page);
-}
-
 /**
  * Makes one change to a page's views and reads it back. `copy` is what the
  * change was based on; `starter` the page's starter set, written with the
@@ -167,63 +179,49 @@ export async function writeViews(
   intent: Intent,
   starter: View[],
 ): Promise<Outcome> {
-  if (copy.status === "unsaved")
-    return { status: "failed", message: copy.reason };
   const change = intent.edit(copy);
   if (change === null) return { status: "saved" };
+  /* rows none of which can be read may still be replaced by the starter set */
+  const replacing =
+    change.kind === "views-restore" && copy.unreadable.length > 0;
+  if (copy.status === "unsaved" && !replacing)
+    return { status: "failed", message: copy.reason };
   const written: StoredView[] | null =
     copy.status === "starter" || change.kind === "views-restore"
       ? starter.map(storedOf)
       : null;
-  const edit = { ...change, page, starter: written };
+  const edit = { ...change, page, starter: written } as ViewEdit;
 
-  let updatedAt: string | undefined;
-  try {
-    const response = await fetch("/api/sheet", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(edit),
-    });
-    if (response.status === 409) {
-      const body = (await response.json().catch(() => ({}))) as {
-        conflict?: string;
-      };
-      return {
-        status: "conflict",
-        message: body.conflict ?? "Someone changed this page's views",
-      };
-    }
-    if (!response.ok) {
-      const error = await failureOf(response);
-      /* the session ended or changed: the page asks the gate again */
-      if (error instanceof Refused)
-        void queryClient.invalidateQueries({ queryKey: SHEET_KEY });
-      return { status: "failed", message: error.message };
-    }
-    const body = (await response.json().catch(() => ({}))) as {
-      updatedAt?: unknown;
+  const checking = (stamp: string | null | undefined, lost?: string) => {
+    const check = async (): Promise<Outcome> => {
+      try {
+        const now = pageViews(await reread(queryClient), page);
+        if (stamp !== undefined && intent.holds(now, stamp))
+          return { status: "saved" };
+      } catch {
+        /* not read back: not known to be saved */
+      }
+      return { status: "unconfirmed", lost, recheck: check };
     };
-    if (typeof body.updatedAt === "string") updatedAt = body.updatedAt;
-  } catch (error) {
-    return {
-      status: "failed",
-      message: error instanceof Error ? error.message : String(error),
-    };
-  }
-
-  /* an answer without the stamp written cannot be checked for */
-  const stamp = updatedAt;
-  const check = async (): Promise<Outcome> => {
-    try {
-      if (
-        stamp !== undefined &&
-        intent.holds(await reread(queryClient, page), stamp)
-      )
-        return { status: "saved" };
-    } catch {
-      /* not read back: not known to be saved */
-    }
-    return { status: "unconfirmed", recheck: check };
+    return check();
   };
-  return check();
+
+  return inTurn(async () => {
+    try {
+      const { updatedAt } = await post(edit);
+      /* an answer without the stamp written cannot be checked for */
+      return checking(typeof updatedAt === "string" ? updatedAt : undefined);
+    } catch (error) {
+      if (error instanceof Conflict)
+        return { status: "conflict", message: error.message };
+      if (error instanceof Unconfirmed) return checking(null, error.message);
+      return {
+        status: "failed",
+        message:
+          error instanceof Refused
+            ? refusedWords(queryClient, error)
+            : (error as Error).message,
+      };
+    }
+  });
 }

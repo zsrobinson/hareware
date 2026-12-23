@@ -30,6 +30,14 @@ export const viaHareWare = (url: string, { fresh = false } = {}) => {
     : through;
 };
 
+/**
+ * the same address with a key WordPress has never seen. Its cache keeps answers
+ * by address and ignores a request's no-cache headers, so this is the only way
+ * to be answered from its server
+ */
+export const pastCache = (url: string) =>
+  `${url}${url.includes("?") ? "&" : "?"}_fresh=${Date.now()}`;
+
 /** how many articles the newsletter lists */
 export const NEWSLETTER_COUNT = 10;
 

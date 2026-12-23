@@ -7,10 +7,18 @@ import {
   UserRoundPlusIcon,
   XIcon,
 } from "lucide-react";
-import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useId,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { DataTable, sortable } from "~/components/data-table";
 import { FieldNote, FieldRow, FieldRows } from "~/components/field-row";
-import { SidePanel, useIsPhone, useRoomBesidePanel } from "~/components/panel";
+import { SidePanel, useIsPhone } from "~/components/panel";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import {
@@ -21,11 +29,12 @@ import {
   type Credit,
   type ProblemKind,
 } from "~/lib/credits/archive";
+import { creditChanges, undone } from "~/lib/credits/changes";
 import { ROLE_NAMES, ROLES, type Role } from "~/lib/credits/labels";
 import { contributionsOn, peopleOf } from "~/lib/credits/person";
 import { same } from "~/lib/credits/sheet";
 import { applyFilters, easternDate } from "~/lib/credits/stats";
-import { useShowsViews, useTrail } from "./archive-shell";
+import { CannotEdit, useShowsViews, useTrail } from "./archive-shell";
 import { ExplorerPage, type TableViewProps } from "./explorer";
 import { ViewHeading } from "./view-heading";
 import { formatDate } from "./dates";
@@ -40,6 +49,7 @@ import {
 import { SectionName } from "./section-name";
 import { EDITED } from "./edited";
 import { ShellTableControls } from "./table-controls";
+import { useRefocus } from "./refocus";
 import { useEdit } from "./use-edit";
 import { COLUMN_NAMES, type ColumnId } from "./views";
 import { ThinViews } from "./views-notes";
@@ -113,24 +123,22 @@ function ProblemsLink({
   );
 }
 
-/* what a narrower table leaves out until someone asks for it, so none of
-   it is cut off at the edge: beside a panel on a smaller laptop, and on a
-   phone */
-const BESIDE_PANEL = ["section", "image", "other", "words"];
+/* what a table too narrow for every column leaves out first to last, so none
+   is cut off at its edge: on a tablet, or beside a panel. A phone, all:
+   it writes the date under the title */
+const DROP = ["words", "other", "image", "section", "writer", "date"];
 
 /* the column whose "—" already says a credit is missing */
 const CREDIT_COLUMN: Partial<Record<ProblemKind, Role>> = {
   "no-writer": "writer",
   "no-image": "image",
 };
-/* a phone writes the date under the title, unless the table is sorted by it */
-const ON_PHONE = ["date", "writer", ...BESIDE_PANEL];
-
 /* every column a view of articles can show, by its id in ./views; none
    depends on which row is open (see open-row.tsx) */
 const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   {
     id: "date",
+    size: 104,
     accessorFn: (article) => easternDate(article.publishedAt),
     header: sortable(COLUMN_NAMES.date),
     meta: { csvHeader: COLUMN_NAMES.date },
@@ -142,6 +150,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   },
   {
     id: "title",
+    size: 192,
     accessorKey: "title",
     header: sortable(COLUMN_NAMES.title),
     meta: { csvHeader: COLUMN_NAMES.title },
@@ -159,7 +168,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
       return (
         /* fits beside the date on a phone-wide window that shows a
              scrollbar, so the table only scrolls when it must */
-        <div className="max-w-md min-w-52 whitespace-normal">
+        <div className="max-w-md min-w-44 whitespace-normal">
           <RowOpener rowKey={String(row.original.id)} className="font-medium">
             {row.original.title}
           </RowOpener>
@@ -169,7 +178,10 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
               {!table.getColumn("section")?.getIsVisible() && (
                 <>
                   {" · "}
-                  <SectionName section={row.original.section} />
+                  <SectionName
+                    className="ml-0.5"
+                    section={row.original.section}
+                  />
                 </>
               )}
             </div>
@@ -185,6 +197,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   },
   {
     id: "section",
+    size: 124,
     accessorKey: "section",
     header: sortable(COLUMN_NAMES.section),
     meta: { csvHeader: COLUMN_NAMES.section },
@@ -192,6 +205,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   },
   ...ROLES.map((role): ColumnDef<ArchiveArticle, unknown> => ({
     id: role,
+    size: 160,
     accessorFn: (article) => namesFor(article, role),
     header: sortable(ROLE_NAMES[role]),
     meta: { csvHeader: ROLE_NAMES[role] },
@@ -205,6 +219,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   })),
   {
     id: "words",
+    size: 84,
     accessorKey: "words",
     header: sortable(COLUMN_NAMES.words, "right"),
     meta: { csvHeader: COLUMN_NAMES.words },
@@ -217,6 +232,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   },
   {
     id: "views",
+    size: 82,
     /* unavailable is no number: blank in a CSV, last in a sort, and never
        read as zero */
     accessorFn: (article) =>
@@ -261,7 +277,6 @@ function Articles({
   columnsEdited,
 }: TableViewProps) {
   const phone = useIsPhone();
-  const roomy = useRoomBesidePanel();
   const editing = openRow.open === null ? null : Number(openRow.open);
 
   const rows = useMemo(
@@ -289,6 +304,8 @@ function Articles({
     ? [{ id: "date", desc: true }]
     : held.filter((by) => columns.some((column) => column.id === by.id));
 
+  /* names chosen and not yet saved wait for their article to be opened again */
+  const [drafts, setDrafts] = useState<Drafts>({});
   const article = editing
     ? archive.articles.find((a) => a.id === editing)
     : undefined;
@@ -298,7 +315,7 @@ function Articles({
       <DataTable
         columns={columns}
         data={rows}
-        searchable={false}
+        chosenBy={filters}
         empty="No articles match these filters."
         csv="articles"
         sorting={sorting}
@@ -313,12 +330,8 @@ function Articles({
         controls={(controls) => <ShellTableControls {...controls} />}
         selected={(row) => row.id === editing}
         /* the column a table is sorted by is never one it leaves out */
-        hidden={(phone
-          ? ON_PHONE
-          : article && !roomy
-            ? BESIDE_PANEL
-            : []
-        ).filter((id) => id !== sorting[0]?.id)}
+        hidden={phone ? DROP.filter((id) => id !== sorting[0]?.id) : undefined}
+        drop={DROP}
         caption={
           <ViewHeading
             title={heading.title}
@@ -343,6 +356,8 @@ function Articles({
             key={article.id}
             article={article}
             archive={archive}
+            drafts={drafts}
+            setDrafts={setDrafts}
             onClose={openRow.close}
           />
         </RowDetails>
@@ -351,26 +366,35 @@ function Articles({
   );
 }
 
+/** who each byline counts as, and who is added, as a role's form has them */
+type Draft = { renamed: Record<string, string[]>; added: string[] };
+export type Drafts = Record<string, Draft | undefined>;
+
 export function ArticlePanel({
   article,
   archive,
+  drafts,
+  setDrafts,
   onClose,
 }: {
   article: ArchiveArticle;
   archive: Archive;
+  drafts: Drafts;
+  setDrafts: Dispatch<SetStateAction<Drafts>>;
   onClose: () => void;
 }) {
   const everyone = useMemo(
     () => [...peopleOf(archive.articles).keys()].sort(),
     [archive],
   );
+  const refocus = useRefocus();
 
   return (
     <SidePanel title={article.title} back="All articles" onClose={onClose}>
       <div className="-mt-3 space-y-3">
         <p className="text-muted-foreground text-xs">
           {formatDate(article.publishedAt)} ·{" "}
-          <SectionName section={article.section} />
+          <SectionName className="ml-0.5" section={article.section} />
         </p>
         <Credited article={article} />
         <div className="flex flex-wrap gap-2">
@@ -392,20 +416,30 @@ export function ArticlePanel({
           </a>
         </div>
       </div>
-      {ROLES.map((role) => (
-        <RoleEditor
-          /* a save changes the contributors, which starts the form afresh */
-          key={`${article.id}-${role}-${JSON.stringify(
-            article.credits
-              .filter((c) => c.role === role)
-              .map((c) => c.contributors),
-          )}`}
-          article={article}
-          role={role}
-          everyone={everyone}
-          archive={archive}
-        />
-      ))}
+      {archive.sheet.status !== "read" && <CannotEdit what="Who made this" />}
+      {(archive.sheet.status === "read" ? ROLES : []).map((role) => {
+        /* a save changes the contributors, which starts the form afresh */
+        const from = `${article.id}-${role}-${JSON.stringify(
+          article.credits
+            .filter((c) => c.role === role)
+            .map((c) => c.contributors),
+        )}`;
+        return (
+          <RoleEditor
+            key={role}
+            article={article}
+            role={role}
+            everyone={everyone}
+            archive={archive}
+            addRef={refocus.ref(role)}
+            onGoing={() => refocus.to(role)}
+            draft={drafts[from]}
+            setDraft={(draft) =>
+              setDrafts((all) => ({ ...all, [from]: draft }))
+            }
+          />
+        );
+      })}
     </SidePanel>
   );
 }
@@ -448,28 +482,10 @@ function Credited({ article }: { article: ArchiveArticle }) {
   );
 }
 
-/* the article's own rows for one role, as a form describes them */
-const entriesOf = ({
-  renamed,
-  added,
-}: {
-  renamed: Record<string, string[]>;
-  added: string[];
-}) => [
-  ...Object.entries(renamed).flatMap(([byline, names]) =>
-    names
-      .filter((name) => name.trim())
-      .map((realName) => ({ byline, realName })),
-  ),
-  ...added
-    .filter((name) => name.trim())
-    .map((realName) => ({ byline: null, realName })),
-];
-
 /**
  * One role's contributors on one article: each printed name, who it counts
- * as, and anyone added who is not printed. Saving writes this article's rows
- * for the role and nothing else. A byline that was someone on other articles
+ * as, and anyone added who is not printed. Saving writes what was changed
+ * here and nothing else. A byline that was someone on other articles
  * offers that person, but only says so: a pen name can change hands.
  */
 function RoleEditor({
@@ -477,11 +493,22 @@ function RoleEditor({
   role,
   everyone,
   archive,
+  addRef,
+  onGoing,
+  draft,
+  setDraft,
 }: {
   article: ArchiveArticle;
   role: Role;
   everyone: string[];
   archive: Archive;
+  /** on the one button that is always here */
+  addRef: (element: HTMLElement | null) => void;
+  /** a button pressed is about to go */
+  onGoing: () => void;
+  /** what was chosen here and not saved, if anything */
+  draft: Draft | undefined;
+  setDraft: (draft: Draft | undefined) => void;
 }) {
   const save = useEdit();
   const ids = useId();
@@ -490,7 +517,7 @@ function RoleEditor({
   const people = credits.flatMap((c) => c.contributors);
 
   /* what this article's own rows say now, as the form's starting point */
-  const initial = {
+  const initial: Draft = {
     renamed: Object.fromEntries(
       printed.map((byline) => [
         byline,
@@ -505,26 +532,63 @@ function RoleEditor({
       .filter((p) => p.source === "article" && !p.byline)
       .map((p) => p.name),
   };
-  const [renamed, setRenamed] = useState<Record<string, string[]>>(
-    initial.renamed,
-  );
-  /* where else the article prints each byline, so a save can split a row
-     that held for any role instead of leaving it beside the new ones */
-  const elsewhere = printed.map((byline) => ({
-    byline,
-    roles: article.credits
-      .filter((c) => c.role !== role && c.bylines.some((b) => same(b, byline)))
-      .map((c) => c.role),
-  }));
-  const [added, setAdded] = useState<string[]>(initial.added);
+  const { renamed, added } = draft ?? initial;
+  const setRenamed = (next: Draft["renamed"]) =>
+    setDraft({ renamed: next, added });
+  const setAdded = (next: string[]) => setDraft({ renamed, added: next });
   const changed =
     JSON.stringify({ renamed, added }) !== JSON.stringify(initial);
+  const revert = () => {
+    onGoing();
+    setDraft(undefined);
+  };
+  /* writes the bylines this form changes, and the people it adds if those
+     changed, each with who it was; the role's other rows are not its own */
+  const write = async (to: Draft, done: string) => {
+    const named = (names: string[] = []) =>
+      names
+        .filter((name) => name.trim())
+        .map((name) => ({ realName: name.trim() }));
+    const differ = (a: string[] = [], b: string[] = []) =>
+      JSON.stringify(a) !== JSON.stringify(b);
+    const changes = creditChanges(archive.overrides, [
+      ...printed
+        .filter((b) => differ(to.renamed[b], initial.renamed[b]))
+        .map((byline) => ({
+          article,
+          role,
+          byline,
+          people: named(to.renamed[byline]),
+        })),
+      ...(differ(to.added, initial.added)
+        ? [{ article, role, byline: null, people: named(to.added) }]
+        : []),
+    ]);
+    /* only an empty row was added */
+    if (changes.length === 0) return revert();
+    onGoing();
+    try {
+      await save.mutateAsync({
+        edit: { kind: "credits", changes },
+        done,
+        undo: { kind: "credits", changes: undone(changes) },
+      });
+      setDraft(undefined);
+    } catch {
+      /* said by useEdit; what was chosen stays, to save again */
+    }
+  };
 
   if (printed.length === 0 && added.length === 0 && role === "other")
     return null;
 
   return (
-    <section className="space-y-3 border-t pt-4">
+    /* disabled while it saves: the form starts afresh when that is done, and
+       would drop a name chosen meanwhile */
+    <fieldset
+      disabled={save.isPending}
+      className="min-w-0 space-y-3 border-t pt-4"
+    >
       <div className="space-y-0.5">
         <h3 className="text-sm font-semibold">{ROLE_NAMES[role]}</h3>
         {credits[0]?.printed && (
@@ -629,7 +693,10 @@ function RoleEditor({
                 size="icon"
                 className="text-muted-foreground"
                 aria-label={`Remove ${name || "this name"}`}
-                onClick={() => setAdded(added.filter((_, i) => i !== index))}
+                onClick={() => {
+                  onGoing();
+                  setAdded(added.filter((_, i) => i !== index));
+                }}
               >
                 <XIcon />
               </Button>
@@ -653,6 +720,7 @@ function RoleEditor({
           still and has a line of its own */}
       <div className="flex flex-wrap items-center gap-2">
         <Button
+          ref={addRef}
           variant="ghost"
           size="sm"
           className={QUIET}
@@ -663,35 +731,13 @@ function RoleEditor({
         <span className="flex-1" />
         {changed && (
           <>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setRenamed(initial.renamed);
-                setAdded(initial.added);
-              }}
-            >
+            <Button variant="ghost" onClick={revert}>
               Cancel
             </Button>
             <Button
               disabled={save.isPending}
               onClick={() =>
-                save.mutate({
-                  edit: {
-                    kind: "article-credits",
-                    postId: article.id,
-                    role,
-                    entries: entriesOf({ renamed, added }),
-                    elsewhere,
-                  },
-                  done: SAVED[role](article.title),
-                  undo: {
-                    kind: "article-credits",
-                    postId: article.id,
-                    role,
-                    entries: entriesOf(initial),
-                    elsewhere,
-                  },
-                })
+                void write({ renamed, added }, SAVED[role](article.title))
               }
             >
               {save.isPending ? "Saving…" : "Save"}
@@ -709,29 +755,16 @@ function RoleEditor({
               className={cn(QUIET, "text-muted-foreground/80")}
               disabled={save.isPending}
               onClick={() =>
-                save.mutate({
-                  edit: {
-                    kind: "article-credits",
-                    postId: article.id,
-                    role,
-                    entries: [],
-                    elsewhere,
-                  },
-                  done: `“${article.title}” is back to its printed bylines`,
-                  undo: {
-                    kind: "article-credits",
-                    postId: article.id,
-                    role,
-                    entries: entriesOf(initial),
-                    elsewhere,
-                  },
-                })
+                void write(
+                  { renamed: {}, added: [] },
+                  `“${article.title}” is back to its printed bylines`,
+                )
               }
             >
               <RotateCcwIcon /> Reset to printed
             </Button>
           </div>
         )}
-    </section>
+    </fieldset>
   );
 }

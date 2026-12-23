@@ -423,6 +423,24 @@ export function tieAtCut(
   return { count, tied: keys.filter((key) => sizeOf(key) === count).length };
 }
 
+/* one person in two cells is one member, with both cells' contributions */
+function merged(lists: Iterable<readonly Member[]>): Member[] {
+  const out = new Map<string | number, Member>();
+  for (const list of lists)
+    for (const member of list) {
+      const { id, units } = member;
+      const held = out.get(id);
+      out.set(id, held ? { id, units: [...held.units, ...units] } : member);
+    }
+  return [...out.values()];
+}
+
+/* a running total's members, by period and series. Each period's is the one
+   before it and its own, and a chart asks for every one several times over:
+   gathered from the start each time, a month chart of 1,500 articles took
+   most of a second */
+const gathered = new WeakMap<Grouped["cells"], Map<string, Member[]>>();
+
 /**
  * What a category's number counts, in the series given (every series if
  * none are): its members. Every value and total is `amountOf` this list,
@@ -433,12 +451,22 @@ export function membersOf(
   category: string,
   series: readonly string[] = grouped.series.map((s) => s.key),
 ): Member[] {
+  const own = () => membersAcross(grouped, [category], series);
   const at = grouped.categories.findIndex((c) => c.key === category);
-  const keys =
-    grouped.running && at >= 0
-      ? grouped.categories.slice(0, at + 1).map((c) => c.key)
-      : [category];
-  return membersAcross(grouped, keys, series);
+  if (!grouped.running || at < 0) return own();
+
+  const held = gathered.get(grouped.cells) ?? new Map<string, Member[]>();
+  gathered.set(grouped.cells, held);
+  const key = JSON.stringify([category, series]);
+  let members = held.get(key);
+  if (!members) {
+    const before = grouped.categories[at - 1];
+    members = before
+      ? merged([membersOf(grouped, before.key, series), own()])
+      : own();
+    held.set(key, members);
+  }
+  return members;
 }
 
 /** what several categories count together, each as counted, not running */
@@ -447,16 +475,11 @@ export function membersAcross(
   categories: readonly string[],
   series: readonly string[],
 ): Member[] {
-  /* one person in two cells is one member, with both cells' contributions */
-  const merged = new Map<string | number, Unit[]>();
-  for (const key of categories)
-    for (const s of series)
-      for (const member of grouped.cells[key]?.[s] ?? []) {
-        const held = merged.get(member.id);
-        if (held) held.push(...member.units);
-        else merged.set(member.id, [...member.units]);
-      }
-  return [...merged].map(([id, units]) => ({ id, units }));
+  return merged(
+    categories.flatMap((key) =>
+      series.map((s) => grouped.cells[key]?.[s] ?? []),
+    ),
+  );
 }
 
 export type Order = "largest" | "natural";

@@ -15,6 +15,7 @@ import * as access from "./api/access.json";
 import * as archive from "./api/archive.json";
 import * as run from "./api/automations/run";
 import * as interactions from "./api/discord/interactions";
+import * as health from "./api/health";
 import * as reminder from "./api/reminder.json";
 import * as session from "./api/session.json";
 import * as sheet from "./api/sheet";
@@ -31,6 +32,7 @@ export const ROUTES: Record<string, Methods> = {
   "/api/archive.json": archive,
   "/api/automations/run": run,
   "/api/discord/interactions": interactions,
+  "/api/health": health,
   "/api/reminder.json": reminder,
   "/api/session.json": session,
   "/api/sheet": sheet,
@@ -72,7 +74,7 @@ const FORM_TYPES = [
   sign-out is a form POST, and another site must not be able to send one.
   JSON and requests with no browser behind them (curl, Discord) pass.
 */
-export function crossSiteForm(request: Request, url: URL): boolean {
+function crossSiteForm(request: Request, url: URL): boolean {
   if (request.method === "GET" || request.method === "HEAD") return false;
   const type = request.headers.get("content-type")?.toLowerCase();
   if (type && !FORM_TYPES.some((form) => type.includes(form))) return false;

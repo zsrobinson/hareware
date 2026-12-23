@@ -9,12 +9,12 @@
 */
 
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { LoaderCircleIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { queryClient } from "~/lib/query-client";
 import type { Catalog } from "~/lib/services/mixam/catalog";
 import { quotesQuery, type Quote, type Spec } from "~/lib/services/mixam/quote";
 import { useHydrated } from "~/lib/use-hydrated";
-import { LoaderCircle } from "../loader-circle";
 import { PageActions } from "../page-actions";
 import { printCatalogQuery, printPointQuery } from "../queries";
 import { ReadFailed, Reading } from "../read-state";
@@ -273,7 +273,7 @@ function PriceNow({
         <h2 className="text-base font-semibold">Price</h2>
         <span className="text-muted-foreground flex items-center gap-1.5 text-sm">
           {what}
-          {pending && <LoaderCircle className="size-3.5 animate-spin" />}
+          {pending && <LoaderCircleIcon className="size-3.5 animate-spin" />}
         </span>
       </div>
       {!quote && failed && !pending ? (

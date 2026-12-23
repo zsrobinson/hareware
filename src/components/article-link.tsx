@@ -4,7 +4,6 @@
   the article and a reload or a shared link reads it again.
 */
 
-import { cn } from "~/lib/utils";
 import { useIsPhone } from "./panel";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -15,7 +14,6 @@ export function ArticleLink({
   typed,
   link,
   error,
-  className,
 }: {
   /** the tool's own path, which reads `?article=` */
   action: string;
@@ -25,14 +23,13 @@ export function ArticleLink({
   /** the article's link once read, which the field shows in full */
   link?: string;
   error: string | null;
-  className?: string;
 }) {
   /* a phone has no room for the scheme; the link reads without it */
   const phone = useIsPhone();
   const shown = link && phone ? link.replace(/^https?:\/\//, "") : link;
 
   return (
-    <div className={cn("space-y-1.5", className)}>
+    <div className="space-y-1.5">
       <form action={action} className="flex gap-2">
         <Input
           /* remounted once the article is read, to show its full link */

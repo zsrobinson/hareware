@@ -51,7 +51,7 @@ async function readViewer(): Promise<ViewerState> {
   }
 }
 
-export const viewerQuery = queryOptions({
+const viewerQuery = queryOptions({
   queryKey: ["viewer"],
   queryFn: readViewer,
   staleTime: Infinity,

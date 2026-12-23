@@ -12,12 +12,16 @@ export type Automation = {
   /** what the log calls it. Stable: written rows use it */
   action: Row["action"];
   name: string;
-  description: string;
   /** where it posts */
   channelId: string;
   /** the Eastern hour it runs */
   hour: number;
-  run: (env: Env, now: Date) => Promise<Result>;
+  /**
+   * `patient` is the scheduled run: nobody is waiting on it, and nothing runs
+   * again until tomorrow, so it may wait minutes for an outage to pass. A run
+   * by hand answers whoever asked
+   */
+  run: (env: Env, now: Date, patient: boolean) => Promise<Result>;
 };
 
 export const AUTOMATIONS: Automation[] = [
@@ -25,8 +29,6 @@ export const AUTOMATIONS: Automation[] = [
     id: "social",
     action: "social-ping",
     name: "Social reminder",
-    description:
-      "Announces every article published since the previous morning's run and pings that day's poster role.",
     channelId: SOCIAL_CHANNEL_ID,
     hour: REMINDER_HOUR,
     run: sendSocialPing,

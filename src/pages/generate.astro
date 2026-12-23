@@ -13,7 +13,7 @@ export const prerender = true;
 
 <Dashboard title="Instagram Posts" width="full">
   <EarlyFetch slot="head" early={"article-or-recent"} />
-  <SlideFonts slot="head" />
+  <SlideFonts slot="head" forArticle />
   <InstagramPosts client:only="react" />
 </Dashboard>
 

@@ -25,6 +25,7 @@ import {
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentType,
@@ -86,8 +87,16 @@ import {
   deleteIntent,
   reorderIntent,
   saveIntent,
+  type Outcome,
 } from "./view-writes";
-import type { ColumnId, Minimum, Source, TableSort, View } from "./views";
+import {
+  PAGE_NAMES,
+  type ColumnId,
+  type Minimum,
+  type Source,
+  type TableSort,
+  type View,
+} from "./views";
 
 /*
   A table's page: its views as tabs over the filters, the one on screen
@@ -141,11 +150,6 @@ const LAYOUT_ICONS: Record<Shape["type"], LucideIcon> = {
   table: TableIcon,
   chart: ChartColumnIcon,
   pivot: Grid3x3Icon,
-};
-
-const PAGE_NAMES: Record<Source, string> = {
-  articles: "Articles",
-  people: "People",
 };
 
 /* the name a page's open row had in links from before (see open-row.tsx) */
@@ -213,7 +217,12 @@ function Page({
     () => opened.state,
     (value, params) => writeView(value, params, views),
   );
-  const saved = savedOf(views, state.view);
+  /* someone deleted the view that is open: what is on screen is nobody's
+     saved view now, so it is a new one, and saving it never lands on another */
+  const gone =
+    state.view !== NEW && !views.some((view) => view.id === state.view);
+  const shown = gone ? { ...state, view: NEW } : state;
+  const saved = savedOf(views, shown.view);
   return (
     <ArchiveShell
       peopleSearch={source === "people" && state.shape.type !== "table"}
@@ -227,7 +236,8 @@ function Page({
           source={source}
           page={page}
           views={views}
-          state={state}
+          state={shown}
+          deleted={gone && page.status !== "unsaved"}
           setState={setState}
           missing={opened.missing}
           table={table}
@@ -245,6 +255,7 @@ function Explorer({
   page,
   views,
   state,
+  deleted,
   setState,
   missing: linkMissing,
   table: Table,
@@ -254,6 +265,8 @@ function Explorer({
   page: PageViews;
   views: View[];
   state: ViewState;
+  /** the view that was open is one someone has since deleted */
+  deleted: boolean;
   setState: (state: ViewState) => void;
   /** a view a link named that the page no longer has */
   missing: string | null;
@@ -327,9 +340,34 @@ function Explorer({
     setCustomizing(open);
   };
 
-  /* what is on screen now, for an Undo to put back */
-  const current = (): Edits => ({ state, filters: filterState, basedOn });
+  /* what is on screen now, for an Undo to put back, and for a write that
+     ends after the page has moved on */
+  const now = {
+    state,
+    filters: filterState,
+    basedOn,
+    /* what leaving it says, if that drops anything */
+    drops: !edited
+      ? null
+      : state.view === NEW
+        ? "New view discarded"
+        : `Unsaved changes to ${label} discarded`,
+  };
+  const onScreen = useRef(now);
+  useLayoutEffect(() => {
+    onScreen.current = now;
+  });
+  /* counts the views opened, so that a write can tell whether the one it was
+     for is still open when it ends: only that one is its to change */
+  const opens = useRef(0);
+  const whileOpen = (then: () => void) => {
+    const at = opens.current;
+    return () => {
+      if (opens.current === at) then();
+    };
+  };
   const restore = (edits: Edits) => {
+    opens.current++;
     row.close();
     slice.close();
     setState(edits.state);
@@ -342,6 +380,7 @@ function Explorer({
   const show = (id: string, copy: readonly Saved[] = page.views) => {
     const fresh = copy.map((each) => each.view);
     const view = savedOf(fresh, id);
+    opens.current++;
     row.close();
     slice.close();
     setState(openingState(view, fresh));
@@ -351,30 +390,38 @@ function Explorer({
     setMissing(null);
   };
   const latest = () => writer.latest().views;
-  /* the `updated at` the last read gives a view, after a write to it */
-  const savedRowIn = (id: string) =>
-    latest().find((each) => each.view.id === id)?.updatedAt ?? "";
+  const latestOf = (id: string) => latest().find((each) => each.view.id === id);
+  /* after a write to a view, what its next save is based on: the row as last
+     read, if that view is the one open */
+  const rebase = (id: string) => (outcome: Outcome) => {
+    const now = latestOf(id);
+    /* unconfirmed, the last read may be someone else's save */
+    if (now && outcome.status === "saved" && onScreen.current.state.view === id)
+      setBasedOn(now.updatedAt);
+  };
+  /* the offers to put dropped edits back, which go with the page: on another
+     one there is nothing for them to put the edits on */
+  const offers = useRef<(string | number)[]>([]);
+  useEffect(() => {
+    const made = offers.current;
+    return () => made.forEach((id) => toast.dismiss(id));
+  }, []);
   /* edits belong to their view: leaving it drops them, and says so */
   const leave = (then: () => void) => {
-    const before = current();
-    const was = edited ? label : null;
+    const before = onScreen.current;
     then();
-    if (was === null) return;
-    const id = toast(
-      state.view === NEW
-        ? "New view discarded"
-        : `Unsaved changes to ${was} discarded`,
-      {
-        duration: UNDO_MS,
-        action: {
-          label: "Undo",
-          onClick: () => {
-            toast.dismiss(id);
-            restore(before);
-          },
+    if (before.drops === null) return;
+    const id = toast(before.drops, {
+      duration: UNDO_MS,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          toast.dismiss(id);
+          restore(before);
         },
       },
-    );
+    });
+    offers.current.push(id);
   };
   const choose = (id: string) => {
     if (id === state.view) return;
@@ -428,23 +475,32 @@ function Explorer({
   /* ---- saving ---------------------------------------------------------- */
 
   const ids = views.map((view) => view.id);
+  /* kept until it is saved, so that trying again after an answer was lost
+     saves one view, not two */
+  const newId = useRef<string | null>(null);
   const saveAsNew = (name: string, question = "") => {
     const { view, left } = declarationOf(state, filterState, views);
+    newId.current ??= newViewId(ids);
     const made = {
       ...view,
-      id: newViewId(ids),
+      id: newId.current,
       label: name,
       title: name,
       question,
     } as View;
-    void writer.write(() => createIntent(made), {
+    /* what was on screen is the new view now, and nothing is lost */
+    const become = whileOpen(() => {
+      opens.current++;
+      setState({ ...onScreen.current.state, view: made.id });
+      setBasedOn(latestOf(made.id)?.updatedAt ?? "");
+      setMissing(null);
+    });
+    void writer.write((overwrite) => createIntent(made, { overwrite }), {
       done: kept(`Saved “${name}” for everyone`, left),
       then: (outcome) => {
         if (outcome.status !== "saved") return;
-        /* what was on screen is the new view now, and nothing is lost */
-        setState({ ...state, view: made.id });
-        setBasedOn(savedRowIn(made.id));
-        setMissing(null);
+        newId.current = null;
+        become();
       },
     });
   };
@@ -476,12 +532,9 @@ function Explorer({
       (overwrite) => saveIntent(view, overwrite ? null : basedOn),
       {
         done: kept(`Saved ${label} for everyone`, left),
-        then: (outcome) => {
-          if (outcome.status === "saved" || outcome.status === "unconfirmed")
-            setBasedOn(savedRowIn(view.id) || basedOn);
-        },
+        then: rebase(view.id),
         /* theirs, as saved; Undo puts these edits back over it */
-        reloaded: () => leave(() => show(state.view, latest())),
+        reloaded: whileOpen(() => leave(() => show(view.id, latest()))),
       },
     );
   };
@@ -521,7 +574,7 @@ function Explorer({
         ),
       {
         done,
-        then: () => setBasedOn(savedRowIn(saved.id) || basedOn),
+        then: rebase(saved.id),
       },
     );
   const rename = () =>
@@ -569,10 +622,11 @@ function Explorer({
       id: newViewId(ids),
       label: `${label} copy`,
     } as View;
-    void writer.write(() => createIntent(copy), {
+    const open = whileOpen(() => leave(() => show(copy.id, latest())));
+    void writer.write((overwrite) => createIntent(copy, { overwrite }), {
       done: `Duplicated as ${copy.label}`,
       then: (outcome) => {
-        if (outcome.status === "saved") leave(() => show(copy.id, latest()));
+        if (outcome.status === "saved") open();
       },
     });
   };
@@ -595,19 +649,29 @@ function Explorer({
         onClose={() => setForm(null)}
         onConfirm={() => {
           setForm(null);
-          const gone = savedRow(saved.id)!;
-          const position = gone.position;
+          let gone = savedRow(saved.id)!;
+          /* the delete's own reread may already have drawn it as gone */
+          const close = whileOpen(() => show(latest()[0]!.view.id, latest()));
           void writer.write(
-            (overwrite) => deleteIntent(saved.id, overwrite ? null : basedOn),
+            (overwrite) => {
+              /* what Undo puts back is what the Sheet held, which after a
+                 conflict is someone else's */
+              gone = latestOf(saved.id) ?? gone;
+              return deleteIntent(saved.id, overwrite ? null : basedOn);
+            },
             {
               done: `Deleted ${label}`,
               undo: () =>
-                void writer.write(() => createIntent(gone.view, position), {
-                  done: `${label} is back`,
-                }),
+                void writer.write(
+                  (overwrite) =>
+                    createIntent(gone.view, {
+                      position: gone.position,
+                      overwrite,
+                    }),
+                  { done: `${label} is back` },
+                ),
               then: (outcome) => {
-                if (outcome.status === "saved")
-                  show(latest()[0]!.view.id, latest());
+                if (outcome.status === "saved") close();
               },
             },
           );
@@ -860,6 +924,12 @@ function Explorer({
               >
                 <XIcon />
               </Button>
+            </p>
+          )}
+          {deleted && (
+            <p className="text-muted-foreground border-l-2 border-amber-500/60 pl-3 text-sm">
+              The view that was open here has been deleted. This is still as it
+              was on screen: save it as a new view, or open another.
             </p>
           )}
           {page.status === "unsaved" && (

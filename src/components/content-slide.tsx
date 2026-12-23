@@ -13,14 +13,9 @@ export function ContentSlide({
   const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    /* an article's paragraphs arrive inside astro's slot element, which react
-       cannot see; a custom post's are this slide's own children */
-    const slot = body.current?.querySelector("astro-slot");
-    const children = [
-      ...((slot ?? body.current)?.children ?? []),
-    ] as HTMLElement[];
+    const children = [...(body.current?.children ?? [])] as HTMLElement[];
 
-    // the shift counter has no ceiling, so this can index past the end
+    // a custom post can lose paragraphs after the start has moved past them
     const shift = Math.min(state.paragraphShift, children.length);
 
     for (let i = 0; i < shift; i++) {
@@ -38,12 +33,11 @@ export function ContentSlide({
         backgroundColor: state.bgColor,
         aspectRatio: state.ratio,
       }}
-      id="content-slide"
       ref={ref}
     >
       <div
         ref={body}
-        className="[&_h2]:font-display absolute top-0 flex max-w-full list-inside flex-col gap-2 p-6 break-words [&_*]:my-[0.00001px]! [&_h2]:pt-1 [&_h2]:text-xl [&_h2]:font-semibold"
+        className="[&_h2]:font-display absolute top-0 flex max-w-full flex-col gap-2 p-6 break-words [&_*]:my-[0.00001px]! [&_h2]:pt-1 [&_h2]:text-xl [&_h2]:font-semibold [&_li_:is(ol,ul)]:pl-5 [&_ol]:list-inside [&_ol]:list-decimal [&_pre]:font-serif [&_pre]:whitespace-pre-wrap [&_td]:pr-3 [&_th]:pr-3 [&_ul]:list-inside [&_ul]:list-disc"
         // must keep my-[0.00001px] for bug with modern-screenshot and firefox
         style={{ color: state.textColor }}
       >

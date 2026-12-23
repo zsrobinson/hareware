@@ -23,7 +23,7 @@ import { fetchGated } from "~/lib/gated";
 /* WordPress changes when someone publishes, a few times a day */
 const ARTICLES_FRESH_MS = 5 * 60_000;
 
-/** the recent list on Instagram Posts, one page of it */
+/** the recent list a tool opens on, one page of it */
 export const recentQuery = (page: number) =>
   queryOptions({
     queryKey: ["recent", page],
@@ -68,7 +68,7 @@ export const printCatalogQuery = queryOptions({
 /**
  * Mixam's price for one point, kept on its own, so both curves, the price
  * above them and the next curve through it ask Mixam for it once. A point no
- * one shows any more is dropped from Mixam's queue (./read)
+ * one shows any more is dropped from Mixam's queue (~/lib/services/mixam/read)
  */
 export const printPointQuery = (spec: Spec, point: Point, catalog: Catalog) =>
   queryOptions({

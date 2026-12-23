@@ -5,19 +5,23 @@
   anywhere else, it goes to WordPress directly.
 
   What WordPress.com does here is undocumented, so this is what it was seen to
-  do (2026-11-08). It throttles requests its cache cannot answer, per address:
-  a dozen at once from one address drew 429s, the same through the Worker,
-  which leaves from Cloudflare's many addresses, drew none, and cached answers
-  are never refused. Its 429 is an HTML page from its edge with no Retry-After,
-  no rate-limit headers and no CORS headers, so in a browser it is only a
-  failed fetch, and that counts as the same thing. Each is retried briefly, on
+  do. It throttles requests its cache cannot answer, per address: a dozen at
+  once from one address drew 429s, the same through the Worker, which leaves
+  from Cloudflare's many addresses, drew none, and neither did cached answers
+  (2026-11-08). The Worker is no way round it: of four pages of posts read
+  through production one after another, the third and fourth drew 429s, and the
+  third was answered about 20 seconds later (2026-12-23). Its 429 is an HTML
+  page from its edge with no Retry-After, no rate-limit headers and no CORS
+  headers, so in a browser it is only a failed fetch, and that counts as the
+  same thing. Each is retried briefly, on
   waits of our own choosing, and then the caller gets a `Throttled` to explain
   in words rather than a page that just stops.
 */
 
 import { takeEarly } from "~/lib/early-requests";
+import { fetchWithin } from "~/lib/fetch-within";
 import { errorMessage } from "~/lib/utils";
-import { viaHareWare } from "./urls";
+import { pastCache, viaHareWare } from "./urls";
 
 /** WordPress turned the request away for now; waiting a minute is the fix */
 export class Throttled extends Error {}
@@ -29,8 +33,8 @@ const sleep = (ms: number) => new Promise((wake) => setTimeout(wake, ms));
 
 export type ReadOptions = {
   /**
-   * past every cache, for a read someone asked for, such as Refresh after a
-   * fix in WordPress
+   * past every cache, for a read that must be current: Refresh after a fix in
+   * WordPress, or the reminder's own run
    */
   fresh?: boolean;
 };
@@ -59,11 +63,15 @@ export async function readWordPress(
     }
   }
 
+  const address = fresh ? pastCache(url) : url;
   for (let attempt = 1; ; attempt++) {
     let response: Response | undefined;
     let failure: unknown;
     try {
-      response = await fetch(url);
+      /* a reader on a slow connection can see it is slow, and leave */
+      response = await fetchWithin(address, undefined, {
+        stream: typeof document !== "undefined",
+      });
     } catch (thrown) {
       failure = thrown;
     }
@@ -98,7 +106,11 @@ export async function jsonOf<T>(
   if (!response.ok) throw new Error(`${describe} answered ${response.status}`);
   try {
     return (await response.json()) as T;
-  } catch {
-    throw new Throttled(`${describe} answered something other than JSON`);
+  } catch (thrown) {
+    throw new Throttled(
+      thrown instanceof SyntaxError
+        ? `${describe} answered something other than JSON`
+        : `${describe}: ${errorMessage(thrown)}`,
+    );
   }
 }

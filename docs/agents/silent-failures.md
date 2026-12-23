@@ -31,17 +31,38 @@ strips `custom_id` while editing a message shows the user "HareWare didn't
 respond in time" — even though the endpoint returned `200` with a body Discord
 read. `togglePosted()` keeps the id for this reason.
 
+**A post whose answer was lost may still have been made.** A timeout or a `502`
+says nothing about whether the message went out, and sending it again pings the
+same people twice. So every try of one `postMessage()` carries the same `nonce`
+with `enforce_nonce: true`, and Discord returns the message it already made
+instead of another. It remembers a nonce only for "the past few minutes"
+(its docs, 2026-12-23): never retry a post later than that on its strength.
+
+**The alert about a failed run needs everything the run needed.** It is posted
+by the same Worker with the same bot token, so a cron that never fires or a
+revoked token alerts nobody. `/api/health` says whether the last run happened
+and worked, and the Reminder check workflow asks it every morning from GitHub
+and opens an issue when the answer is no. It reads the log, so a morning that
+posted but could not write its row is reported as one that did not run: look in
+the channel before sending it again.
+
 ## WordPress
 
 **WordPress.com throttles what its cache cannot answer, per address, and says
 nothing about it.** No limit is documented. A dozen uncached requests at once
 from one address drew 429s; the same through the Worker, which leaves from
-Cloudflare's many addresses, drew none; cached answers are never refused
-(2026-11-08). The 429 is a small HTML page from its edge with no
+Cloudflare's many addresses, drew none, and neither did cached answers (2026-11-08).
+The Worker is no way round it: of four pages of posts read through production
+one after another, the third and fourth drew 429s, and the third was answered
+about 20 seconds later (2026-12-23). So pages are read one at a time, never side
+by side to save time. The 429 is a small HTML page from its edge with no
 `Retry-After`, no rate-limit headers and no CORS headers, and a throttled
 WordPress has also answered `200` with an HTML page. So every read goes through
 `readWordPress()`, retries on waits of our own choosing, and `jsonOf()` turns a
 body that is not JSON into `Throttled`, never "no posts".
+
+`passThrough()` answers that page as a `502`: passed on as a `200`, the edge
+would hand it to everyone for a minute.
 
 **In a browser, its 429 is a failed fetch.** With no CORS headers the page sees
 `TypeError: Failed to fetch`, not a status. `readWordPress()` counts a failed
@@ -58,6 +79,12 @@ read that must be current (`{ fresh: true }`, Refresh after a fix in
 WordPress) goes the same way with `fresh=1`, which the pass-through turns into
 a query key WordPress has never seen.
 
+**WordPress.com hands out an old list after its five minutes are up.** The first
+request after them still gets the old copy (`x-ac: STALE`, seen an hour later,
+2026-12-23), refreshed behind it. So the reminder's own run reads fresh: an
+article published after somebody opened `/reminder` would otherwise be missing
+at 8am and announced nowhere. A page that only shows the list does not need to.
+
 **`after` compares against the site's local date, whatever offset you give
 it.** The reminder asks for a day earlier than it needs and compares
 `date_gmt` itself. `date_gmt` has no zone marker either; `Date.parse` reads it
@@ -65,6 +92,10 @@ as local time unless a `Z` is appended, which `toPost()` does.
 
 **`x-wp-totalpages` is absent on an empty result.** Read naively it is `NaN`,
 which goes into a URL. `readPage()` treats a missing header as one page.
+
+**A missed morning is not made up.** The reminder's window is always the day
+before its own 8am, whatever happened to the last run, so a morning that did not
+run is announced nowhere unless somebody runs it by hand before the next one.
 
 ## Google Sheets
 
@@ -77,11 +108,15 @@ returns `{ status: "failed" }`, and every archive page says so in a banner,
 because otherwise every pseudonym would quietly count as its own person.
 
 **A save rewrites the tab, so it must not lose what it did not mean to
-change.** `rewrite()` in `src/lib/credits/sheet.ts` reads the tab, changes only
-its own rows, keeps every other row — including ones it cannot parse — and
-writes back in the tab's own column order. `Sheets.replace()` writes over the
-top before clearing the tail, so a save cut off halfway leaves a stale row
-rather than an empty tab.
+change.** An edit names what it changes and what that was, never the list a
+page last saw: a page is always some way behind the Sheet, and one that could
+not read it shows defaults. `rewrite()` in `src/lib/credits/sheet.ts` applies
+the edit to the tab it has just read, refuses it where the two disagree or a
+heading it reads by is missing, and keeps every other row and column, including
+ones it cannot parse. `Sheets.replace()` writes it in one call, blanking what
+is left of the old rows. It was two, a write and then a clear of the tail: cut off
+between them it left a row twice, and a slow clear deleted what someone else
+had saved meanwhile.
 
 **The log must never learn a real name.** A Sheet change is logged through
 `describeEdit()`, which names the kind of change and the post id only;
@@ -102,9 +137,6 @@ twice or not at all.
 issued straight afterwards is often served by the previous version, which reads
 exactly like the change not working. Poll until the response proves the new code
 is live before concluding anything about it.
-
-**`locals.runtime.env` was removed in Astro v6.** Its getter now exists only to
-throw. Read `import { env } from "cloudflare:workers"` instead.
 
 **A page that is not prerendered is the 404 page in production.** Only `/api/*`
 and `/auth/*` reach the Worker (`run_worker_first`); anything else the asset
@@ -137,13 +169,14 @@ nowhere else. Every variable the code reads belongs in `HareWareEnv` in
 
 ## Testing against the real thing
 
-`#instagram-posting` is the club's real channel, and the channel ids are compiled into `src/lib/automations/config.ts` rather than
-supplied per environment — so a local run with no other setting posts to them
-for real. Messages can be deleted; the pings they send cannot be taken back.
+`#instagram-posting` is the club's real channel, and the channel ids are
+compiled into `src/lib/automations/config.ts` rather than supplied per
+environment — so a local run with no other setting posts to them for real.
+Messages can be deleted; the pings they send cannot be taken back.
 
 Set `REMINDERS_TEST_CHANNEL` in `.dev.vars` before running anything that posts.
 
-Against production, `POST /api/automations/run?dry=1` reports what each reminder
+Against production, `POST /api/automations/run?dry=1` reports what the reminder
 would post without posting it, and `?silent=1` posts without notifying. Neither
 `REMINDERS_DRY_RUN` nor `REMINDERS_NO_PING` is set in production, deliberately,
 so that the real 8am run works — which means an unqualified manual trigger is a

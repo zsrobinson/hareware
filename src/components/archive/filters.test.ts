@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { describeFilters } from "./archive-shell";
+import { describeFilters } from "./filter-words";
 import {
   clearedState,
   rangeOf,

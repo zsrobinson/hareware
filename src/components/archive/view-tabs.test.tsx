@@ -172,7 +172,8 @@ test("a touch screen narrowed keeps the chosen view in sight", async () => {
     this: Element,
     value: number,
   ) {
-    scrolled.set(this, value);
+    /* as far as there is to scroll, as a browser does */
+    scrolled.set(this, Math.max(0, Math.min(value, 500 - width)));
   });
   const user = userEvent.setup();
   render(<Row />);
@@ -183,6 +184,9 @@ test("a touch screen narrowed keeps the chosen view in sight", async () => {
   width = 300;
   act(() => observed.forEach((callback) => callback()));
   expect(strip.scrollLeft).toBe(200);
+  /* the second, from 100, short of its edge by the fade over the strip's end */
+  await user.click(screen.getAllByRole("tab")[1]!);
+  expect(strip.scrollLeft).toBe(76);
 });
 
 test("a clipped strip fades its right edge even without touch detection, until scrolled to the end", () => {

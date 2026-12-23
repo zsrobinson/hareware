@@ -1,5 +1,6 @@
-/* the guild's members over REST: one with their roles, or the whole list. */
+/* a guild member over REST, with their roles. */
 
+import { fetchWithin } from "~/lib/fetch-within";
 import { sendPatiently } from "~/lib/rate-limit";
 import { GUILD_ID } from "./config";
 
@@ -23,6 +24,14 @@ export type MemberLookup =
   /** discord did not answer, or could not be asked */
   | { status: "unreachable" };
 
+/* what we read of discord's answer, believed only once checked */
+type RawMember = {
+  roles?: unknown;
+  nick?: unknown;
+  avatar?: unknown;
+  user?: { username?: unknown; global_name?: unknown; avatar?: unknown };
+};
+
 /** "Unknown Member". 10004 Unknown Guild and 10013 Unknown User share its 404 */
 const UNKNOWN_MEMBER = 10007;
 
@@ -42,7 +51,7 @@ export async function lookupMember(
   try {
     const response = await sendPatiently(
       () =>
-        fetch(
+        fetchWithin(
           `https://discord.com/api/v10/guilds/${GUILD_ID}/members/${userId}`,
           { headers: { authorization: `Bot ${token}` } },
         ),
@@ -64,17 +73,7 @@ export async function lookupMember(
       return { status: "unreachable" };
     }
 
-    const member = (await response.json()) as {
-      roles?: unknown;
-      nick?: unknown;
-      avatar?: unknown;
-      user?: {
-        id?: unknown;
-        username?: unknown;
-        global_name?: unknown;
-        avatar?: unknown;
-      };
-    };
+    const member = (await response.json()) as RawMember;
 
     if (!Array.isArray(member.roles)) {
       console.error("[discord] member lookup returned no roles array");
@@ -97,19 +96,7 @@ export async function lookupMember(
 const text = (value: unknown) =>
   typeof value === "string" && value ? value : undefined;
 
-function readProfile(
-  userId: string,
-  member: {
-    nick?: unknown;
-    avatar?: unknown;
-    user?: {
-      id?: unknown;
-      username?: unknown;
-      global_name?: unknown;
-      avatar?: unknown;
-    };
-  },
-): Profile {
+function readProfile(userId: string, member: RawMember): Profile {
   const user = member.user ?? {};
   const username = text(user.username);
 

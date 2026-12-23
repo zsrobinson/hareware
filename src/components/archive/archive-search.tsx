@@ -1,4 +1,12 @@
-import { useId, useMemo, useRef, useState, type Ref } from "react";
+import {
+  startTransition,
+  useId,
+  useMemo,
+  useOptimistic,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { Input } from "~/components/ui/input";
 import type { Archive } from "~/lib/credits/archive";
 import { peopleOf } from "~/lib/credits/person";
@@ -26,6 +34,15 @@ export function ArchiveSearch({
   description?: string;
 }) {
   const [focused, setFocused] = useState(false);
+  /* the letters show at once and the page behind them follows: drawing the
+     table again takes longer than the gap between two keys. Once it has, the
+     box shows the page's own search again */
+  const [shown, show] = useOptimistic(state.search);
+  const follow = (next: FilterState) =>
+    startTransition(() => {
+      show(next.search);
+      setState(next);
+    });
   const box = useRef<HTMLDivElement>(null);
   const suggestionsId = useId();
   const focusSearch = () =>
@@ -80,11 +97,16 @@ export function ArchiveSearch({
         placeholder={placeholder}
         className={className ?? "bg-background pl-8"}
         aria-description={description}
-        value={state.search}
+        value={shown}
         onFocus={() => setFocused(true)}
         onChange={(event) => {
           setFocused(true);
-          setState({ ...state, search: event.target.value });
+          follow({ ...state, search: event.target.value });
+        }}
+        /* what is pressed next changes the filters as the page has them, so
+           it must have every letter first */
+        onBlur={() => {
+          if (shown !== state.search) setState({ ...state, search: shown });
         }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" && open) {
@@ -106,7 +128,7 @@ export function ArchiveSearch({
               type="button"
               className="hover:bg-accent focus-visible:bg-accent block w-full rounded-sm px-2 py-2 text-left text-sm outline-none"
               onClick={() => {
-                setState({
+                follow({
                   ...state,
                   people: [...state.people, name],
                   search: "",

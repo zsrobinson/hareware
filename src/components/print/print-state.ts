@@ -20,7 +20,7 @@ export type Choice = { spec: Spec; copies: number; pages: number };
   copies of 20 pages on Mixam's starting paper (80lb Text satin), stapled,
   with an 80lb Cover gloss cover printed inside and out and not laminated.
 */
-export const HARE = { size: "IN_8_5_X_11", pages: 20, copies: 1500 };
+const HARE = { size: "IN_8_5_X_11", pages: 20, copies: 1500 };
 
 /** The Hare's magazine, with its cover, in whatever of it Mixam prints */
 export function startOf(catalog: Catalog): Choice {

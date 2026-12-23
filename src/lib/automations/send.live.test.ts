@@ -4,11 +4,11 @@ import { sendSocialPing } from "./social";
 
 /*
   not a test so much as a way to fire the reminder by hand while working on
-  what they say. `npm run reminders:send` runs this and nothing else; `npm test`
+  what it says. `npm run reminders:send` runs this and nothing else; `npm test`
   never does, because this posts real messages into whichever channel the
   REMINDERS_TEST_CHANNEL in .dev.vars points at.
 
-  point those at a private channel while iterating. set REMINDERS_DRY_RUN in
+  point that at a private channel while iterating. set REMINDERS_DRY_RUN in
   .dev.vars to print the payloads instead of sending them
 */
 

@@ -5,7 +5,6 @@ import {
   getFacetedRowModel,
   getFacetedUniqueValues,
   getFilteredRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
   type Column,
@@ -15,7 +14,7 @@ import {
   type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { saveFile } from "~/lib/save-file";
+import { saveCsv } from "~/lib/save-file";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -26,9 +25,15 @@ import {
   DownloadIcon,
   XIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { CopyTextButton } from "~/components/copy-button";
-import { toCsv, toTsv } from "~/lib/csv";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { ACTION_LABEL, CopyTextButton } from "~/components/copy-button";
+import { toTsv } from "~/lib/csv";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 import {
@@ -37,7 +42,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
-import { Input } from "~/components/ui/input";
 import {
   Table,
   TableBody,
@@ -47,8 +51,8 @@ import {
   TableRow,
 } from "~/components/ui/table";
 
-/* a generic table: sorting, search, per-column facets, column visibility,
-   pagination and csv export */
+/* a generic table: sorting, per-column facets, column visibility, pagination
+   and csv export */
 
 /**
  * a sortable header showing its direction. The column is typed structurally so
@@ -126,17 +130,20 @@ export type TableControls = {
 type Props<T> = {
   columns: ColumnDef<T, unknown>[];
   data: T[];
+  /**
+   * what chose the rows, as a page's filters: a change of it goes back to the
+   * first page, where a change of the rows alone (a save, a reload) does not
+   */
+  chosenBy?: unknown;
   /** the columns offered as a dropdown of the values present */
   facets?: FacetedFilter[];
-  searchPlaceholder?: string;
-  /** false when a search outside the table already narrows `data` */
-  searchable?: boolean;
   /** above the table, at its start: what it shows and how many */
   caption?: ReactNode;
   empty?: string;
   /**
-   * when set, Download CSV exports what is currently on screen, named this
-   * plus a date and `.csv`
+   * when set, Download CSV exports the rows as filtered and sorted, named
+   * this plus a date and `.csv`, with every column but those someone hid:
+   * a narrow screen leaves columns out of the table, not out of the file
    */
   csv?: string;
   /**
@@ -156,6 +163,11 @@ type Props<T> = {
    * cut a value off at its edge
    */
   hidden?: string[];
+  /**
+   * columns left out one by one, in this order, until the rest fit the
+   * table's own width by their `size`: each has an `id` and one. Never the one it is sorted by
+   */
+  drop?: string[];
   /** what someone chose in the Columns menu, when the page keeps it (to
       copy what is on screen); the table's own otherwise */
   picked?: VisibilityState;
@@ -175,12 +187,31 @@ const headerOf = <T,>(column: Column<T, unknown>): string => {
   );
 };
 
+/* the table's box, and how wide it is once laid out (never, in a test) */
+function useBoxWidth(on: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(Infinity);
+  /* on every render too, so what a panel opening leaves out is gone before
+     the page is painted */
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!on || !element) return;
+    const measure = () => setWidth(element.clientWidth || Infinity);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  });
+  return [box, width] as const;
+}
+
+const PAGE_SIZE = 25;
+
 export function DataTable<T>({
   columns,
   data,
+  chosenBy,
   facets = [],
-  searchPlaceholder = "Search…",
-  searchable = true,
   caption,
   empty = "Nothing to show.",
   csv,
@@ -189,29 +220,44 @@ export function DataTable<T>({
   sorting: kept,
   onSortingChange: keep,
   hidden = [],
+  drop = [],
   picked: held,
   onPickedChange: hold,
   columnsChanged,
 }: Props<T>) {
   const [unkept, setUnkept] = useState<SortingState>([]);
-  const sorting = kept ?? unkept;
+  /* the same array while it says the same, or every draw sorts afresh */
+  const sort = JSON.stringify(kept ?? unkept);
+  const sorting = useMemo(() => JSON.parse(sort) as SortingState, [sort]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   /* only what someone chose in the Columns menu: `hidden` is a default that
      moves with the width, so it is laid under the choices rather than kept */
   const [unheld, setUnheld] = useState<VisibilityState>({});
   const picked = held ?? unheld;
+  const [box, width] = useBoxWidth(drop.length > 0);
+  const sizes = new Map(
+    columns
+      .filter(({ id }) => !hidden.includes(id!) && picked[id!] !== false)
+      .map(({ id, size }) => [id!, size ?? 0]),
+  );
+  let needed = [...sizes.values()].reduce((sum, size) => sum + size, 0);
+  const dropped = drop.filter((id) => {
+    if (needed <= width || !sizes.has(id)) return false;
+    if (picked[id] || id === sorting[0]?.id) return false;
+    needed -= sizes.get(id)!;
+    return true;
+  });
   const columnVisibility: VisibilityState = {
-    ...Object.fromEntries(hidden.map((id) => [id, false])),
+    ...Object.fromEntries([...hidden, ...dropped].map((id) => [id, false])),
     ...picked,
   };
-  const [search, setSearch] = useState("");
 
   /* the react compiler cannot follow tanstack table's functions and skips this */
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data,
     columns,
-    state: { sorting, columnFilters, columnVisibility, globalFilter: search },
+    state: { sorting, columnFilters, columnVisibility },
     onSortingChange: (updater) =>
       (keep ?? setUnkept)(functionalUpdate(updater, sorting)),
     onColumnFiltersChange: setColumnFilters,
@@ -222,44 +268,39 @@ export function DataTable<T>({
         if (visible !== (columnVisibility[id] ?? true)) after[id] = visible;
       (hold ?? setUnheld)(after);
     },
-    onGlobalFilterChange: setSearch,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     getFacetedRowModel: getFacetedRowModel(),
     getFacetedUniqueValues: getFacetedUniqueValues(),
-    initialState: { pagination: { pageSize: 25 } },
   });
 
-  /* what is on screen: `getSortedRowModel()` is filtered and sorted but not
-     paginated, and only visible columns are written */
+  /* filtered and sorted, of every page */
+  const sorted = table.getSortedRowModel().rows;
+  /* a page is of one list in one order, so it is held with what made them:
+     another list starts from its first page, and coming back to this one
+     finds it where it was. Never past the last, as when rows go */
+  const list = JSON.stringify([chosenBy, sort, columnFilters]);
+  const [turned, setTurned] = useState({ list, page: 0 });
+  const pages = Math.ceil(sorted.length / PAGE_SIZE);
+  const page =
+    turned.list === list ? Math.max(0, Math.min(turned.page, pages - 1)) : 0;
+  const turnTo = (page: number) => setTurned({ list, page });
+  const first = page * PAGE_SIZE;
+  const rows = sorted.slice(first, first + PAGE_SIZE);
+
   function exportMatrix() {
-    const shown = table.getVisibleLeafColumns();
-    const rows = table.getSortedRowModel().rows;
+    const shown = table
+      .getAllLeafColumns()
+      .filter((column) => picked[column.id] !== false);
     const headers = shown.map(headerOf);
-    const body = rows.map((row) =>
+    const body = sorted.map((row) =>
       /* the accessor's value, not the rendered cell */
       shown.map((column) => row.getValue(column.id)),
     );
 
     return { headers, body };
   }
-
-  function exportCsv() {
-    const { headers, body } = exportMatrix();
-    const day = new Date().toISOString().slice(0, 10);
-    saveFile(
-      /* the BOM makes excel read utf-8 */
-      new Blob(["﻿", toCsv(headers, body)], {
-        type: "text/csv;charset=utf-8",
-      }),
-      `${csv}-${day}.csv`,
-      "text/csv",
-    );
-  }
-
-  const shownRows = table.getFilteredRowModel().rows.length;
 
   const own: TableControls = {
     columns: (
@@ -305,15 +346,20 @@ export function DataTable<T>({
           what="the table, to paste into a sheet"
           icon={ClipboardCopyIcon}
           failed="Download the CSV instead."
+          disabled={sorted.length === 0}
         />
         <Button
           variant="outline"
           className="bg-background"
-          onClick={exportCsv}
-          disabled={shownRows === 0}
+          title="Download CSV"
+          onClick={() => {
+            const { headers, body } = exportMatrix();
+            saveCsv(csv, headers, body);
+          }}
+          disabled={sorted.length === 0}
         >
           <DownloadIcon />
-          Download CSV
+          <span className={ACTION_LABEL}>Download CSV</span>
         </Button>
       </>
     ) : null,
@@ -331,11 +377,19 @@ export function DataTable<T>({
             .filter((value): value is string => typeof value === "string")
             .sort();
           const chosen = new Set((column.getFilterValue() as string[]) ?? []);
+          const summary =
+            chosen.size === 0
+              ? null
+              : chosen.size === 1
+                ? [...chosen][0]
+                : `${chosen.size} selected`;
 
           return [
             <DropdownMenu key={facet.id}>
               <DropdownMenuTrigger
-                aria-label={facet.label}
+                aria-label={
+                  summary ? `${facet.label}: ${summary}` : facet.label
+                }
                 render={
                   <Button
                     variant="outline"
@@ -343,11 +397,7 @@ export function DataTable<T>({
                   />
                 }
               >
-                {chosen.size === 0
-                  ? facet.label
-                  : chosen.size === 1
-                    ? [...chosen][0]
-                    : `${chosen.size} selected`}
+                {summary ?? facet.label}
                 <ChevronDownIcon className="text-muted-foreground" />
               </DropdownMenuTrigger>
               <DropdownMenuContent>
@@ -371,30 +421,12 @@ export function DataTable<T>({
         });
 
   const any = data.length > 0;
-  const top = (caption ||
-    facetMenus.length > 0 ||
-    (any && (searchable || !controls))) && (
+  const top = (caption || facetMenus.length > 0 || (any && !controls)) && (
     <div className="flex flex-wrap items-center gap-2">
       {caption}
-      {any && searchable && (
-        <Input
-          type="search"
-          aria-label="Search the table"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={searchPlaceholder}
-          className="bg-background max-w-xs"
-        />
-      )}
       {facetMenus}
-      {(columnFilters.length > 0 || search) && (
-        <Button
-          variant="ghost"
-          onClick={() => {
-            setColumnFilters([]);
-            setSearch("");
-          }}
-        >
+      {columnFilters.length > 0 && (
+        <Button variant="ghost" onClick={() => setColumnFilters([])}>
           <XIcon /> Clear
         </Button>
       )}
@@ -420,14 +452,14 @@ export function DataTable<T>({
       </div>
     );
 
-  const { pageIndex, pageSize } = table.getState().pagination;
   return (
     <div className="space-y-3">
       {placed}
       {top}
 
-      <div className="overflow-x-auto rounded-lg border">
-        <Table>
+      <div ref={box} className="overflow-x-auto rounded-lg border">
+        {/* words after a column of numbers keep clear of its digits */}
+        <Table className="[&_tr>:has(>.text-right,>.justify-end)+:not(:has(>.text-right,>.justify-end,>.ml-auto))]:pl-6">
           <TableHeader>
             {table.getHeaderGroups().map((group) => (
               <TableRow key={group.id} className="hover:bg-transparent">
@@ -445,7 +477,7 @@ export function DataTable<T>({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length === 0 ? (
+            {rows.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
                   colSpan={table.getVisibleLeafColumns().length}
@@ -455,7 +487,7 @@ export function DataTable<T>({
                 </TableCell>
               </TableRow>
             ) : (
-              table.getRowModel().rows.map((row) => (
+              rows.map((row) => (
                 <TableRow
                   key={row.id}
                   data-state={selected?.(row.original) ? "selected" : undefined}
@@ -475,24 +507,26 @@ export function DataTable<T>({
         </Table>
       </div>
 
-      {table.getPageCount() > 1 && (
+      {/* neither button lets go of focus where there is no further to go */}
+      {pages > 1 && (
         <div className="text-muted-foreground flex items-center justify-between gap-2 text-sm">
           <span className="tabular-nums">
-            {pageIndex * pageSize + 1}–
-            {Math.min((pageIndex + 1) * pageSize, shownRows)} of {shownRows}
+            {first + 1}–{first + rows.length} of {sorted.length}
           </span>
           <div className="flex gap-2">
             <Button
               variant="outline"
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
+              onClick={() => turnTo(page - 1)}
+              disabled={page === 0}
+              focusableWhenDisabled
             >
               Previous
             </Button>
             <Button
               variant="outline"
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
+              onClick={() => turnTo(page + 1)}
+              disabled={page === pages - 1}
+              focusableWhenDisabled
             >
               Next
             </Button>

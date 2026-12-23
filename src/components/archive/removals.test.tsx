@@ -13,10 +13,17 @@ import { SHEET_KEY } from "./archive-data";
 import { useRemovals } from "./removals";
 
 /*
-  The Labels tab is written whole, so these drive the case where that bites:
-  a list whose every removal rewrites the list. The Sheet here is an array the
-  stubbed /api/sheet rewrites, and the list rereads it as the page does.
+  The row a removal leaves, and its Undo, over a list of labels. The Sheet
+  here is an array the stubbed /api/sheet changes, and the list rereads it as
+  the page does; saving.test.tsx has the real ones.
 */
+
+const change = (was: Label | null, now: Label | null): Edit => ({
+  kind: "label",
+  was,
+  now,
+  fromDefaults: false,
+});
 
 function setUp(labels: Label[]) {
   const sheet = { labels };
@@ -25,9 +32,11 @@ function setUp(labels: Label[]) {
     "fetch",
     vi.fn(async (_url: string, init: RequestInit) => {
       const edit = JSON.parse(init.body as string) as Edit;
-      if (edit.kind !== "labels") throw new Error("not a labels edit");
-      written.push(edit.labels.map((l) => l));
-      sheet.labels = edit.labels;
+      if (edit.kind !== "label") throw new Error("not a label's edit");
+      const { was, now } = edit;
+      sheet.labels = sheet.labels.filter((l) => l.label !== was?.label);
+      if (now) sheet.labels.push(now);
+      written.push([...sheet.labels]);
       return Response.json({ ok: true });
     }),
   );
@@ -54,11 +63,8 @@ function setUp(labels: Label[]) {
                     done: `Removed “${item.label}”`,
                     restored: `Restored “${item.label}”`,
                     undoLabel: `Undo removing ${item.label}`,
-                    edit: (rest) => ({ kind: "labels", labels: rest }),
-                    undo: (rest) => ({
-                      kind: "labels",
-                      labels: [...rest, item],
-                    }),
+                    edit: () => change(item, null),
+                    undo: () => change(null, item),
                   })
                 }
               />

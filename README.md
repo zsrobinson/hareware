@@ -167,8 +167,8 @@ APIs that hold the data refuse anybody without `@Editorial Board`, and log lines
 for Sheet changes name the kind of change and the post id, never a person.
 
 Setting it up: a Google Cloud service account, with the Sheets API enabled on
-its project, shared on the Sheet as **Editor**. Its key and the Sheet's id are
-[credentials](docs/runbook.md#credentials).
+its project, and the Sheet shared with it as **Editor**. Its key and the Sheet's
+id are [credentials](docs/runbook.md#credentials).
 
 ## Instagram Posts
 
@@ -251,9 +251,7 @@ Worker would post every hour until somebody removed it.
 
 ## Setup outside the repo
 
-Sign-in needs `SESSION_SECRET` and `DISCORD_CLIENT_SECRET`, and the board pages
-need `DISCORD_BOT_TOKEN`, the two `GOOGLE_` secrets and, for view counts, the two
-`WORDPRESS_STATS_` ones. Every value is optional: a page or reminder whose secret
-is absent says which one and does nothing. [The runbook](docs/runbook.md) says
-where each comes from, how to set it, and what to configure in Discord, Google
-and Cloudflare.
+Every credential is optional: a page or reminder whose secret is absent says
+which one and does nothing. [The runbook](docs/runbook.md#credentials) lists
+them, where each comes from and how to set it, and what to configure in Discord,
+Google and Cloudflare.

@@ -64,6 +64,7 @@ requests and errors.
 | "This tool is for the Editorial Board", to a board member | They lack the role, or `@Editorial Board` was deleted and made again.                                                                                                                                                                   |
 | Sign-in fails                                             | `DISCORD_CLIENT_SECRET` and `SESSION_SECRET` are set, and the address is one of the application's OAuth2 redirects.                                                                                                                     |
 | A banner that the Sheet cannot be read                    | The banner carries Google's own message: the key, the sharing, or a renamed tab.                                                                                                                                                        |
+| A save fails, naming the tab's grid limits                | The tab is out of rows, and HareWare adds none: open the Sheet, scroll to the end of that tab, and add a thousand.                                                                                                                      |
 | View counts unavailable                                   | `WORDPRESS_STATS_USER` and `WORDPRESS_STATS_PASSWORD`: that person may have left the site.                                                                                                                                              |
 | "WordPress is busy"                                       | WordPress.com is limiting requests. It passes by itself.                                                                                                                                                                                |
 | Articles missing or miscounted                            | `/problems` first. The credit line is fixed in WordPress; a pseudonym is set in Articles here.                                                                                                                                          |
@@ -222,8 +223,10 @@ remove anybody.
 - **Cloudflare**: Manage Account → Members, or move the Worker as below.
 - **GitHub**: a collaborator on the repository, or transfer it. After a transfer,
   reconnect Workers Builds, check `main` is still protected, and change the
-  repository's name in `src/components/sidebar-account.tsx` and
-  `.github/workflows/dependabot-auto-merge.yml`.
+  repository's name in `src/components/sidebar-account.tsx`,
+  `.github/workflows/dependabot-auto-merge.yml` and
+  `.github/workflows/reminder-check.yml`: both workflows skip a repository of
+  any other name, and say nothing.
 - **Discord**: the application's owner can move it to a
   [Team](https://docs.discord.com/developers/topics/teams), which several people
   can belong to. It cannot be moved back.
@@ -245,7 +248,8 @@ until then.
    `wrangler.jsonc`, in both places. `npm run db:migrate` makes an empty log. To
    keep the old one, `wrangler d1 export` it instead and load the file; it names
    people, so keep it out of the repository. If the address is changing, change
-   `HAREWARE_ORIGIN` in `src/lib/automations/config.ts` and the README too, and
+   `HAREWARE_ORIGIN` in `src/lib/automations/config.ts`, the addresses in
+   `.github/workflows/reminder-check.yml` and the README too, and
    remove the `rabbit.js` tag from `src/layouts/dashboard.astro` or have it count
    the new host: that script is the first maintainer's. Merge.
 3. Connect Workers Builds to the new account with

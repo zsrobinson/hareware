@@ -14,9 +14,10 @@ import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import type { SheetPayload } from "~/lib/credits/load";
 import type { Page } from "~/lib/credits/sheet";
-import { readSheetPayload, SHEET_KEY } from "./archive-data";
+import { SHEET_KEY } from "./archive-data";
 import { pageViews, starterOf, type PageViews } from "./saved-views";
 import { writeViews, type Intent, type Outcome } from "./view-writes";
+import { reread } from "./write-sheet";
 
 /*
   How a change to a page's views is told: Saved only once the Sheet's read
@@ -64,15 +65,18 @@ export function useViewWriter(page: Page, copy: PageViews) {
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const starter = starterOf(page).map((saved) => saved.view);
 
-  const reread = async () =>
-    pageViews(
-      await queryClient.fetchQuery({
-        queryKey: SHEET_KEY,
-        queryFn: readSheetPayload,
-        staleTime: 0,
-      }),
-      page,
-    );
+  /* the Sheet read again for a choice after a conflict, then `then` */
+  const afterReread = async (
+    not: string,
+    then: (fresh: PageViews) => unknown,
+  ) => {
+    setConflict(null);
+    try {
+      await then(pageViews(await reread(queryClient), page));
+    } catch (error) {
+      toast.error(`${not}: ${(error as Error).message}`);
+    }
+  };
 
   const told = (outcome: Outcome, after: After) => {
     switch (outcome.status) {
@@ -94,7 +98,9 @@ export function useViewWriter(page: Page, copy: PageViews) {
       case "unconfirmed": {
         after.then?.(outcome);
         const id = toast.warning(
-          "Not confirmed yet: the Sheet took it, but doesn't show it yet.",
+          outcome.lost === undefined
+            ? "Not confirmed yet: the Sheet took it, but doesn't show it yet."
+            : `Not confirmed: the answer was lost (${outcome.lost}). Recheck before saving it again.`,
           {
             duration: Infinity,
             action: {
@@ -134,14 +140,12 @@ export function useViewWriter(page: Page, copy: PageViews) {
       if (outcome.status === "conflict")
         setConflict({
           message: outcome.message,
-          overwrite: () => {
-            setConflict(null);
-            void reread().then((fresh) => write(intent, after, fresh, true));
-          },
-          reload: () => {
-            setConflict(null);
-            void reread().then(() => after.reloaded?.());
-          },
+          overwrite: () =>
+            void afterReread("Not saved", (fresh) =>
+              write(intent, after, fresh, true),
+            ),
+          reload: () =>
+            void afterReread("Not reloaded", () => after.reloaded?.()),
         });
       else told(outcome, after);
       return outcome;

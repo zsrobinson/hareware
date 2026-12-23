@@ -76,6 +76,12 @@ read that must be current (`{ fresh: true }`, Refresh after a fix in
 WordPress) goes the same way with `fresh=1`, which the pass-through turns into
 a query key WordPress has never seen.
 
+**WordPress.com hands out an old list after its five minutes are up.** The first
+request after them still gets the old copy (`x-ac: STALE`, seen an hour later,
+2026-12-23), refreshed behind it. So the reminder's own run reads fresh: an
+article published after somebody opened `/reminder` would otherwise be missing
+at 8am and announced nowhere. A page that only shows the list does not need to.
+
 **`after` compares against the site's local date, whatever offset you give
 it.** The reminder asks for a day earlier than it needs and compares
 `date_gmt` itself. `date_gmt` has no zone marker either; `Date.parse` reads it

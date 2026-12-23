@@ -12,6 +12,7 @@ import { failed, misconfigured, ok, skipped, type Result } from "~/lib/result";
 import { postedId } from "~/lib/services/discord/posted-button";
 import { toArticleSlug } from "~/lib/services/wordpress/article-url";
 import { postsPublishedAfter, type Post } from "~/lib/services/wordpress/posts";
+import type { ReadOptions } from "~/lib/services/wordpress/request";
 import {
   HAREWARE_ORIGIN,
   REMINDER_HOUR,
@@ -71,7 +72,10 @@ export function windowStart(now: Date): Date {
   return easternInstant(dayBefore(lastRunDay), REMINDER_HOUR);
 }
 
-export async function planSocialPing(now: Date): Promise<SocialPlan> {
+export async function planSocialPing(
+  now: Date,
+  read: ReadOptions = {},
+): Promise<SocialPlan> {
   const { weekday } = easternNow(now);
   const roleId = SOCIAL_ROLE_IDS[weekday];
   if (!roleId)
@@ -83,7 +87,7 @@ export async function planSocialPing(now: Date): Promise<SocialPlan> {
   const since = windowStart(now);
   let posts: Post[];
   try {
-    posts = await postsPublishedAfter(since);
+    posts = await postsPublishedAfter(since, read);
   } catch (error) {
     return {
       status: "failed",
@@ -114,17 +118,21 @@ export async function planSocialPing(now: Date): Promise<SocialPlan> {
 */
 const OUTAGE_WAITS_MS = [30_000, 2 * 60_000, 4 * 60_000];
 
+/* An article missing from an old copy of the list would be announced nowhere,
+   since tomorrow's run looks only at tomorrow's day */
+const planToSend = (now: Date) => planSocialPing(now, { fresh: true });
+
 /**
  * the plan, asked for until WordPress answers or the waits run out, or null if
  * somebody seeing no reminder sent it by hand meanwhile
  */
 async function planPatiently(env: Env, now: Date): Promise<SocialPlan | null> {
-  let plan = await planSocialPing(now);
+  let plan = await planToSend(now);
   for (const wait of OUTAGE_WAITS_MS) {
     if (plan.status !== "failed") break;
     console.warn(`[social-ping] ${plan.summary}; asking again`);
     await new Promise((wake) => setTimeout(wake, wait));
-    plan = await planSocialPing(now);
+    plan = await planToSend(now);
     /* after the plan, so that nothing slow comes between this and the post */
     if (await sentSince(env.DB, now)) return null;
   }
@@ -148,7 +156,7 @@ export async function sendSocialPing(
   if (!env.DISCORD_BOT_TOKEN)
     return misconfigured("Not set up: DISCORD_BOT_TOKEN is unset");
 
-  const plan = await (patient ? planPatiently(env, now) : planSocialPing(now));
+  const plan = await (patient ? planPatiently(env, now) : planToSend(now));
   if (!plan) return skipped("Already sent by hand this morning");
   if (plan.status === "misconfigured") return misconfigured(plan.summary);
   if (plan.status === "failed") return failed(plan.summary);

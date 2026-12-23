@@ -1,3 +1,5 @@
+import { DISCORD_ROLES } from "~/lib/services/discord/config";
+
 /* The reminder's settings, as constants: a one-line pull request is a cheaper
    way to change them than a store nobody remembers exists. */
 
@@ -11,20 +13,18 @@ export const SOCIAL_CHANNEL_ID = "1155994296219091014"; // #instagram-posting
  */
 export const ALERT_CHANNEL_ID = "1029929430652555364"; // #carl-bot
 
-const WEEKEND_POSTER = "1545245632996966493";
-
 /**
  * which Discord role covers Instagram each day, keyed by `~/lib/eastern`'s
  * weekday
  */
 export const SOCIAL_ROLE_IDS: Record<string, string | undefined> = {
-  Monday: "1545245444588961943",
-  Tuesday: "1545245519415087124",
-  Wednesday: "1545245547307212880",
-  Thursday: "1545245586276483175",
-  Friday: "1545245612310794310",
-  Saturday: WEEKEND_POSTER,
-  Sunday: WEEKEND_POSTER,
+  Monday: DISCORD_ROLES["Monday Poster"],
+  Tuesday: DISCORD_ROLES["Tuesday Poster"],
+  Wednesday: DISCORD_ROLES["Wednesday Poster"],
+  Thursday: DISCORD_ROLES["Thursday Poster"],
+  Friday: DISCORD_ROLES["Friday Poster"],
+  Saturday: DISCORD_ROLES["Weekend Poster"],
+  Sunday: DISCORD_ROLES["Weekend Poster"],
 };
 
 /**

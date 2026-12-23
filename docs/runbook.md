@@ -147,7 +147,8 @@ HareWare knows Discord's roles and channels by id. Giving a role to somebody
 else, or renaming it, needs nothing here. **Never delete one and make it
 again**: the new one has a new id. A replaced poster role pings nobody while the
 run still reads as fine, and a replaced `@Editorial Board` locks everybody out.
-If it has happened, put the new id in the two files above, by pull request.
+If it has happened, put a role's new id in the first of the files above, or a
+channel's in the second, by pull request.
 
 ### Letting the bot ping
 

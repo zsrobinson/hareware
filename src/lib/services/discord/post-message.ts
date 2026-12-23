@@ -5,7 +5,7 @@
 
 import { fetchWithin } from "~/lib/fetch-within";
 import { errorMessage } from "~/lib/utils";
-import { ROLE_NAMES } from "./config";
+import { roleName } from "./config";
 import { IS_COMPONENTS_V2 } from "./message";
 
 /** Discord's component types */
@@ -82,7 +82,7 @@ function defuse(block: Block): Block {
     ...block,
     content: block.content.replace(
       ROLE_MENTION,
-      (markup, id: string) => `@${ROLE_NAMES[id] ?? markup}`,
+      (markup, id: string) => `@${roleName(id) ?? markup}`,
     ),
   };
 }

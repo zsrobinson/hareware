@@ -4,10 +4,36 @@ const slideFonts = [
   "/SourceSerif4Display-Semibold.ttf.woff2",
   "/SourceSerif4-Regular.ttf.woff2",
 ];
+
+interface Props {
+  /** the page draws slides only once its address names an article; without
+      one, the fonts wait until everything it does draw has loaded */
+  forArticle?: boolean;
+}
+const { forArticle = false } = Astro.props;
+
+/* inline source text, so it runs before the page's JavaScript arrives */
+const script = `{
+  const ask = (rel) => {
+    for (const href of ${JSON.stringify(slideFonts)})
+      document.head.append(
+        Object.assign(document.createElement("link"), {
+          rel, as: "font", type: "font/woff2", crossOrigin: "", href,
+        }),
+      );
+  };
+  if (new URLSearchParams(location.search).get("article")) ask("preload");
+  else if (document.readyState === "complete") ask("prefetch");
+  else addEventListener("load", () => ask("prefetch"), { once: true });
+}`;
 ---
 
 {
-  slideFonts.map((href) => (
-    <link rel="preload" as="font" type="font/woff2" href={href} crossorigin />
-  ))
+  forArticle ? (
+    <script is:inline set:html={script} />
+  ) : (
+    slideFonts.map((href) => (
+      <link rel="preload" as="font" type="font/woff2" href={href} crossorigin />
+    ))
+  )
 }

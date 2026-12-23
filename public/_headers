@@ -1,6 +1,11 @@
-# The same headers src/middleware.ts sets on the routes the Worker serves:
+# The same headers src/server/router.ts sets on the routes the Worker serves:
 # static pages never reach it (ADR 0012). Keep the two in step.
 /*
   Content-Security-Policy: base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+
+# The slide faces, which have no hash in their names: a changed one needs a new
+# name.
+/SourceSerif4*
+  Cache-Control: public, max-age=31536000, immutable

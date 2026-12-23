@@ -3,6 +3,7 @@ import type { ArchiveArticle, Credit } from "./archive";
 import {
   applyFilters,
   group,
+  membersOf,
   NO_FILTERS,
   people,
   periodBounds,
@@ -365,6 +366,21 @@ test("a running total carries through empty periods and counts a person once", (
   /* Ann is in January and March; she is one of four people, not five */
   expect(people.totals["2026-03"]).toBe(3);
   expect(people.totals["2026-09"]).toBe(4);
+});
+
+/* a chart asks for each mark's members several times over, and gathered from
+   the start each time, years of months took it seconds */
+test("a running total's members are gathered once", () => {
+  const grouped = group(archive, {
+    measure: "articles",
+    by: "month",
+    breakdown: "none",
+    filters: NO_FILTERS,
+    running: true,
+  });
+  const members = membersOf(grouped, "2026-09");
+  expect(members).toHaveLength(3);
+  expect(membersOf(grouped, "2026-09")).toBe(members);
 });
 
 test("an empty semester still has a column, so a gap is not hidden", () => {

@@ -35,17 +35,30 @@ type ApiPost = {
 };
 
 /**
- * every published post, newest first. Throws rather than answering short.
- * `onPage` hears each page as it lands, for a page that shows the progress
+ * every published post, newest first, and how many WordPress counts beyond
+ * them. `onPage` hears each page as it lands, for a page that shows the
+ * progress
  */
 export async function allPosts(
   onPage?: (read: number, total: number) => void,
   read: ReadOptions = {},
-): Promise<Post[]> {
-  const posts: Post[] = [];
+): Promise<{ posts: Post[]; missing: number }> {
+  /* WordPress's cache keeps each page on its own, so just after a post is
+     published one page can hold it while the next is from before, and a post
+     is on neither. Read past the cache, they agree */
+  const all = await everyPage(onPage, read);
+  return all.missing === 0 ? all : everyPage(onPage, { ...read, fresh: true });
+}
+
+async function everyPage(
+  onPage: ((read: number, total: number) => void) | undefined,
+  read: ReadOptions,
+): Promise<{ posts: Post[]; missing: number }> {
+  const posts = new Map<number, Post>();
+  let counted = 0;
 
   for (let page = 1; ; page++) {
-    const { rows, totalPages } = await readPage(
+    const { rows, totalPages, total } = await readPage(
       {
         page: String(page),
         _fields: "id,date_gmt,link,title,categories,content",
@@ -53,9 +66,17 @@ export async function allPosts(
       `posts page ${page}`,
       read,
     );
-    posts.push(...rows);
-    onPage?.(page, totalPages);
-    if (page >= totalPages) return posts;
+    for (const post of rows) posts.set(post.id, post);
+    counted = Math.max(counted, total ?? 0);
+    /* a full page and no count of pages: there may be more */
+    if (totalPages === null && rows.length >= PER_PAGE)
+      throw new Error("wordpress did not say how many posts there are");
+    onPage?.(page, totalPages ?? 1);
+    if (page >= (totalPages ?? 1))
+      return {
+        posts: [...posts.values()],
+        missing: Math.max(0, counted - posts.size),
+      };
   }
 }
 
@@ -102,7 +123,11 @@ async function readPage(
   query: Record<string, string>,
   describe: string,
   read: ReadOptions = {},
-): Promise<{ rows: Post[]; totalPages: number }> {
+): Promise<{
+  rows: Post[];
+  totalPages: number | null;
+  total: number | null;
+}> {
   const params = new URLSearchParams({
     per_page: String(PER_PAGE),
     status: "publish",
@@ -121,10 +146,16 @@ async function readPage(
     throw new Error(`wordpress ${describe} did not answer a list`);
 
   /* absent on an empty result; never let it become NaN (silent-failures.md) */
-  const header = Number(response.headers.get("x-wp-totalpages"));
-  const totalPages = Number.isFinite(header) && header > 0 ? header : 1;
+  const count = (name: string) => {
+    const header = Number(response.headers.get(name));
+    return Number.isFinite(header) && header > 0 ? header : null;
+  };
 
-  return { rows: (body as ApiPost[]).map(toPost), totalPages };
+  return {
+    rows: (body as ApiPost[]).map(toPost),
+    totalPages: count("x-wp-totalpages"),
+    total: count("x-wp-total"),
+  };
 }
 
 function toPost(row: ApiPost): Post {

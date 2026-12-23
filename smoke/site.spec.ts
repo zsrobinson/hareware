@@ -4,7 +4,7 @@
   under a minute and is worth believing when it fails.
 */
 
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, PHOTO, test } from "./network";
 
@@ -39,6 +39,22 @@ test("the front door and an unknown address are answered as in production", asyn
 
   const missing = await page.goto("/no-such-page");
   expect(missing?.status()).toBe(404);
+});
+
+/* how the build groups its files once put the table library in one every page
+   needs, a sixth of what each downloaded */
+test("a page without a table does not download the table library", () => {
+  const scripts = new Set(
+    readFileSync("dist/client/words.html", "utf8").match(
+      /\/_astro\/[\w.-]+\.js/g,
+    ),
+  );
+  expect(scripts.size).toBeGreaterThan(5);
+  for (const script of scripts)
+    expect(
+      readFileSync(`dist/client${script}`, "utf8").includes("getCoreRowModel"),
+      script,
+    ).toBe(false);
 });
 
 test("Instagram Posts makes images of an article's slides", async ({

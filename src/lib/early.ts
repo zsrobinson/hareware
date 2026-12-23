@@ -12,6 +12,11 @@
 */
 
 import {
+  PRODUCT_ASK,
+  PRODUCT_URL,
+  TIMEOUT_MS,
+} from "~/lib/services/mixam/catalog";
+import {
   articleUrl,
   latestUrl,
   NEWSLETTER_COUNT,
@@ -25,6 +30,8 @@ export type Early =
   | "article-or-recent"
   /** the newsletter's latest articles */
   | "latest"
+  /** what Mixam offers, for Print Pricing */
+  | "mixam"
   /** a gated API the page asks first, by path */
   | { api: string };
 
@@ -41,7 +48,9 @@ export function earlyScript(early: Early): string {
     if (!a) go(${JSON.stringify(viaHareWare(recentUrl(PAGE)))}.replace(${JSON.stringify(PAGE)}, String(Math.max(1, Number(q.get("page")) || 1))));`
       : early === "latest"
         ? `go(${JSON.stringify(viaHareWare(latestUrl(NEWSLETTER_COUNT)))});`
-        : `go(${JSON.stringify(early.api)}, { cache: "no-store" });`;
+        : early === "mixam"
+          ? `go(${JSON.stringify(PRODUCT_URL)}, { ...${JSON.stringify(PRODUCT_ASK)}, signal: AbortSignal.timeout(${TIMEOUT_MS}) });`
+          : `go(${JSON.stringify(early.api)}, { cache: "no-store" });`;
 
   /* an old browser without `??=`, or anything else going wrong, leaves the
      island to send the request itself, as it would have anyway. A request

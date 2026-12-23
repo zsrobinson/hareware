@@ -1,8 +1,9 @@
 ---
 /*
-  A static shell (ADR 0012): the island asks Mixam itself for its options
+  A static shell (ADR 0012): the browser asks Mixam itself for its options
   and prices, so nothing here wakes the Worker.
 */
+import EarlyFetch from "~/components/early-fetch.astro";
 import Dashboard from "~/layouts/dashboard.astro";
 import { PrintPage } from "~/components/print/print-page";
 
@@ -10,5 +11,6 @@ export const prerender = true;
 ---
 
 <Dashboard title="Print Pricing">
+  <EarlyFetch slot="head" early="mixam" />
   <PrintPage client:load />
 </Dashboard>

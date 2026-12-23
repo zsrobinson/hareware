@@ -101,9 +101,10 @@ because otherwise every pseudonym would quietly count as its own person.
 **A save rewrites the tab, so it must not lose what it did not mean to
 change.** `rewrite()` in `src/lib/credits/sheet.ts` reads the tab, changes only
 its own rows, keeps every other row — including ones it cannot parse — and
-writes back in the tab's own column order. `Sheets.replace()` writes over the
-top before clearing the tail, so a save cut off halfway leaves a stale row
-rather than an empty tab.
+writes back in the tab's own column order. `Sheets.replace()` does it in one
+call, blanking what is left of the old rows. It was two, a write and then a
+clear of the tail: cut off between them it left a row twice, and a slow clear
+deleted what someone else had saved meanwhile.
 
 **The log must never learn a real name.** A Sheet change is logged through
 `describeEdit()`, which names the kind of change and the post id only;

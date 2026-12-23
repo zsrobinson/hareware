@@ -307,7 +307,7 @@ async function rewrite(
     header.map((name) => cells[known.indexOf(name)] ?? "");
 
   const changed = change(body.map(toKnown)).map(fromKnown);
-  await sheets.replace(title, [header, ...changed]);
+  await sheets.replace(title, [header, ...changed], current);
 }
 
 const blank = (cells: string[]) => cells.every((cell) => !cell.trim());

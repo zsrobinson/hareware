@@ -40,3 +40,18 @@ test("edits made beside the slides are in the form on the way back", async () =>
   expect(field("Image byline").value).toBe("Bo Sample");
   expect(field("Text").value).toBe("Body.");
 });
+
+test("a blank line that holds a space still parts two paragraphs", async () => {
+  render(<CustomPage />);
+  await userEvent.type(field("Title"), "Title");
+  await userEvent.type(
+    field("Text"),
+    "One.{enter} {enter}Two.{enter}Still two.",
+  );
+  await press("Make slides");
+  const slide = screen.getByRole("figure", { name: "Content slide" });
+  expect([...slide.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+    "One.",
+    "Two.\nStill two.",
+  ]);
+});

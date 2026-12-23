@@ -62,7 +62,7 @@ export function CustomPage() {
           defaultImageByline={imageByline}
           imageURI={imageURI ?? ""}
         >
-          {content.split("\n\n").map((para, i) => (
+          {content.split(/\n\s*\n/).map((para, i) => (
             <p dangerouslySetInnerHTML={{ __html: para }} key={i} />
           ))}
         </GeneratePage>

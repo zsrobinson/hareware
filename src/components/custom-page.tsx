@@ -7,6 +7,7 @@ import {
   PenLineIcon,
   PilcrowIcon,
 } from "lucide-react";
+import { useLayoutState } from "~/lib/layout-state";
 import { cn } from "~/lib/utils";
 import { FieldActions, FieldNote, FieldRow, FieldRows } from "./field-row";
 import { GeneratePage } from "./generate-page";
@@ -44,7 +45,14 @@ export function CustomPage() {
           variant="ghost"
           size="sm"
           className="text-muted-foreground -ml-2 w-fit"
-          onClick={() => setHasSubmitted(false)}
+          onClick={() => {
+            /* the slides' own form may have changed these */
+            const edited = useLayoutState.getState();
+            setTitle(edited.title);
+            setArticleByline(edited.articleByline);
+            setImageByline(edited.imageByline);
+            setHasSubmitted(false);
+          }}
         >
           <ChevronLeftIcon /> Back to the form
         </Button>

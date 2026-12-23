@@ -176,7 +176,7 @@ test("nothing is written on a read that failed", async () => {
 
   const response = await send(credit(1, "Riley Real"));
 
-  expect(response.status).toBe(502);
+  expect(response.status).toBe(424);
   expect(google.log).toEqual(["token"]);
 });
 
@@ -192,7 +192,7 @@ test("a delete Google refused has deleted nothing, and left no view twice", asyn
     basedOn: "T0",
   });
 
-  expect(response.status).toBe(502);
+  expect(response.status).toBe(424);
   expect(shown("Views").map((row) => row[0])).toEqual(["all", "top"]);
 });
 

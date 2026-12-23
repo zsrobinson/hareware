@@ -36,10 +36,10 @@ export async function post(edit: Edit): Promise<{ updatedAt?: unknown }> {
     throw new Conflict(conflict ?? "Someone changed this meanwhile");
   }
   const error = await failureOf(response);
-  /* the route's own failures, which wrote nothing (~/server/api/sheet); any
-     other 5xx is a write cut off somewhere on the way */
-  if (response.status < 500 || [502, 503].includes(response.status))
-    throw error;
+  /* the route answers below 500 when it wrote nothing (~/server/api/sheet),
+     and the gate refuses before it. Any other 5xx, Cloudflare's own among
+     them, may be a write cut off on the way */
+  if (response.status < 500 || error instanceof Refused) throw error;
   throw new Unconfirmed(error.message);
 }
 

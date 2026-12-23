@@ -522,6 +522,35 @@ test("a save whose answer was lost is not called unsaved, and the page shows it"
   );
 });
 
+test.each([500, 502, 503, 504, 520])(
+  "a %i in place of the answer is not called unsaved, as the save may have landed",
+  async (status) => {
+    const board = await stubBoard({ posts, tabs: names(ADA) });
+    const user = open("/articles?open=2", ArticlesPage);
+    await press(user, "Ada Example");
+    board.net.save = () => new Response("<h1>Error</h1>", { status });
+
+    await press(user, "Save");
+
+    expect(await toasted()).toMatch(
+      /^HareWare can't tell whether that went through .*The page now shows what the Sheet holds/,
+    );
+    expect(realNamesIn(board)).toEqual(["Ada Example", "Ada Example"]);
+  },
+);
+
+test("a save turned away because Discord could not be asked is said to be unsaved", async () => {
+  const board = await stubBoard({ posts, tabs: names(ADA) });
+  const user = open("/articles?open=2", ArticlesPage);
+  await press(user, "Ada Example");
+  board.net.save = () =>
+    Response.json({ denial: "unreachable", who: null }, { status: 503 });
+
+  await press(user, "Save");
+
+  expect(await toasted()).toMatch(/^Not saved: /);
+});
+
 test("rows pasted before the session ended can be saved after signing in again", async () => {
   const board = await stubBoard({ posts, tabs: names() });
   const user = open("/settings", SettingsPage);

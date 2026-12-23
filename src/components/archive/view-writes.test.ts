@@ -166,7 +166,7 @@ test("a read back that fails, or an answer with no stamp, is not confirmed", asy
 test("a failed save says what went wrong, and one with no answer is not called failed", async () => {
   const copy = pageViews(payload([rowOf(all, 1, "T0")]), "articles");
   serve(
-    () => new Response("google sheets answered 500", { status: 502 }),
+    () => new Response("google sheets answered 500", { status: 424 }),
     () => Response.json(payload([rowOf(renamed, 1, "T1")])),
   );
   expect(

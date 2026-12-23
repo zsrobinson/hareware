@@ -95,7 +95,7 @@ test("a save the Sheet refuses says so, and the view stays edited", async () => 
   const { tabs } = stubArchive({
     posts,
     viewsTab: [HEADER, cells(all, 1)],
-    answer: () => new Response("google sheets answered 500", { status: 502 }),
+    answer: () => new Response("google sheets answered 500", { status: 424 }),
   });
   const user = userEvent.setup();
   page("/articles?range=12m");

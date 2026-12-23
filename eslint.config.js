@@ -15,7 +15,6 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import astro from "eslint-plugin-astro";
 import reactHooks from "eslint-plugin-react-hooks";
-import prettier from "eslint-config-prettier";
 import globals from "globals";
 import { defineConfig } from "eslint/config";
 
@@ -167,7 +166,4 @@ export default defineConfig(
       "@typescript-eslint/no-unsafe-call": "off",
     },
   },
-
-  /* last, so it switches off everything Prettier already decides */
-  prettier,
 );

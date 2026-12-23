@@ -60,7 +60,9 @@ the kernel’s address-space limit.
 
 ### Checks
 
-GitHub’s `Verify` check runs the type checker, ESLint, tests and formatting.
+GitHub’s `Verify` check runs the type checker, ESLint, tests, formatting,
+and the built site in a browser (`npm run smoke`; it needs workerd, so not on a
+Pi).
 Cloudflare’s separate `Workers Builds: hareware` check runs `npm run build`
 (type checking and the production bundle) and deploys the Preview.
 
@@ -71,6 +73,7 @@ npm run lint
 node node_modules/vitest/vitest.mjs run --maxWorkers=2 --testTimeout=30000
 npm run format:check
 npm run build
+npm run smoke
 ```
 
 On the shared Pi, run one heavy command at a time and lint only the files you

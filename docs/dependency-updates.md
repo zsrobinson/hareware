@@ -1,90 +1,71 @@
 # Dependency updates
 
-Dependabot checks npm weekly on Monday at 09:00 America/New_York, and GitHub
-Actions monthly. npm version updates have an eight-PR limit; GitHub Actions
-has five. Security updates have their own GitHub limit and are not included in
-these version-only groups. Enable Dependabot security updates in the repository
-settings to receive automatic security-fix PRs; alerts alone do not enable them.
+Minor and patch updates merge themselves. On the first of each month Dependabot
+opens one pull request with every npm update at least a week old
+(`compatible`), and as soon as an advisory has a fix, one for security
+(`security`). `dependabot-auto-merge.yml` asks GitHub to merge each once
+**Verify** and **Workers Builds: hareware** pass, and the merge deploys.
 
-## What can merge automatically
+Nothing else is automatic. A pull request that fails a check waits, and the
+next month's replaces it with newer versions.
 
-Only minor and patch updates in the explicit `routine` npm group are eligible:
-linting, Prettier, test tools, and the small `clsx` helper. The allow-list is in `.github/dependabot.yml`.
-The framework, Cloudflare deployment/runtime, React, UI libraries, Vite and
-database tooling remain manual. The current pre-1.0 packages, formatting
-plugins and Node types are also outside the automatic group. Node types
-currently target 26 while CI runs Node 24; align those deliberately rather
-than automatically widening the available type surface. All major updates, GitHub Actions updates,
-maintainer changes and unknown metadata remain manual too. Do not add a package
-to `routine` just because it is a development dependency: build tools and
-migrations can affect production.
+## Once a year
 
-The workflow is **off until explicitly enabled**. It reads verified Dependabot
-metadata, checks that only `package.json` and `package-lock.json` changed, and
-requests `gh pr merge --auto --squash` for the expected head commit. It neither
-approves PRs nor bypasses protection. A grouped PR's highest version change must
-be minor or patch, so a major cannot hide among smaller bumps.
+- **Majors.** `npm outdated`, then the changelogs. They are ignored in
+  `dependabot.yml` on purpose: GitHub pauses Dependabot, security fixes
+  included, once one of its pull requests has been open for 90 days and nobody
+  has touched any of them. An advisory only a major fixes still gets its own
+  pull request; merge or close it.
+- **Prettier** and its plugins, minors too, then `npm run format`. A new
+  version may format files differently, which would hold up the whole group.
+- **Node**, in `.nvmrc`, `engines` and `@types/node`, which move together.
+- **Actions**, in `checks.yml`: GitHub's own two, by major version.
 
-`pull_request_target` supplies the base branch's trusted workflow and the token
-permissions needed to request auto-merge. It must never check out the PR, install
-its dependencies, or execute its code. The only external action is pinned to a
-commit, with its author and signed-commit verification left enabled. The job is
-restricted to this repository, a Dependabot actor and author, a same-repository
-head, and non-draft PRs targeting main.
+By hand, leave out what is less than a week old:
+`npm update --save --min-release-age=7`.
 
-## Required settings before opting in
+## When one is stuck
 
-1. Settings → General → Pull Requests: **Allow auto-merge** must be enabled
-   (already enabled at the v3 audit). Squash merging must remain available.
-2. Settings → Branches → main protection: retain required **Verify** and
-   **Workers Builds: hareware**, and enable **Require branches to be up to date
-   before merging**. The audit found that last option disabled. Select GitHub
-   Actions as Verify's expected source; Workers Builds is already bound to the
-   Cloudflare app. Keep conversation resolution required. This workflow uses
-   ordinary protected merges, not administrator bypass.
-3. Settings → Security → Advanced Security: keep Dependabot alerts enabled and
-   enable **Dependabot security updates** (disabled at the audit). Security PRs
-   stay manual unless they independently satisfy the routine-group policy.
-4. After the config is merged and protection is correct, Settings → Secrets and
-   variables → Actions → Variables: set repository variable
-   **DEPENDABOT_AUTO_MERGE** to **true**. Delete it or set it to false to stop
-   new automatic requests. Previously enabled requests must be disabled on the
-   affected PRs separately.
+- **"This branch is out of date with the base branch"**: something reached
+  `main` while its checks ran. Press **Update branch**; auto-merge is still on.
+  Left alone, the monthly one is rebased at its next run, a security one is
+  not.
+- **A review comment left unresolved** also holds a merge.
+- **`ESTRICTALLOWSCRIPTS` in Verify**: a package wants to run a script as it
+  installs. None here needs one. Find out why, then answer for it in
+  `allowScripts` in `package.json`, `false` unless something breaks without it.
+- **No auto-merge at all**: the workflow leaves anything outside the two groups,
+  with a commit not Dependabot's own, or touching more than `package.json` and
+  the lockfile. Its log says which.
+- **To stop it all**: disable **Dependabot auto-merge** in the Actions tab.
 
-No personal token or Actions approval permission is needed. The job requests
-`contents: write` and `pull-requests: write` only; it does not approve reviews.
-If required approving reviews are added later, they still need to be satisfied.
-The workflow takes effect only once present on main; the config PR cannot test
-its own privileged trigger. A later eligible Dependabot PR is the first live
-verification. Changing the opt-in variable does not itself trigger a run; a
-subsequent Dependabot open, reopen or update does.
+## What stands in for a reviewer
 
-## What CI proves, and its limits
+Verify installs from the lockfile, type checks, lints, tests, and then opens
+the built site in Chrome (`npm run smoke`): every page loads without an error,
+an article becomes Instagram images, the newsletter lists articles, a magazine
+gets a price, a board page draws for a member and refuses anyone else. The
+outside systems are stubs, and a request to a live one fails the test. A test
+that fails is tried once more in CI; one that then passes is listed as `flaky`
+at the end of the log, and is worth fixing.
 
-Verify runs `npm ci` (including generated Worker types), Astro type checking,
-ESLint, the ordinary test suite, and formatting on PRs and pushes to main.
-Workers Builds separately runs the production build and deploys a branch
-Preview, including for Dependabot PRs. Both are required before merging.
+It does not see how a page looks, or exercise Discord sign-in, writes to the
+Sheet, or the reminder. A bad update there shows on the site; revert it.
 
-A successful build does not exercise Discord OAuth, Sheet concurrency, Jetpack
-availability, real reminder delivery or the appearance of exported graphics.
-Previews also share the real Sheet and log with production. Framework, UI,
-runtime and deployment changes need an appropriate preview check; never send a
-live reminder as a routine dependency test. SemVer and passing CI reduce risk
-but do not detect every regression or malicious package release. Updates to the
-test toolchain can change what the tests catch, which is another reason to keep
-the auto-merge group small.
+Against a poisoned release: the week's wait, no install scripts, no third
+party's action in either workflow, and a merge job that never runs a pull
+request's code. A security fix skips the wait, since GitHub has reviewed its
+advisory.
 
-The built-in `GITHUB_TOKEN` does not trigger downstream GitHub Actions on its
-own merge push. The PR's required checks must already pass; Cloudflare's external
-GitHub integration remains the deployment pipeline. If deployment is moved into
-GitHub Actions, revisit the token/trigger design before relying on this flow.
+## What it relies on in GitHub's settings
 
-Dependabot rebases normally, but stops automatic rebasing after a PR has been
-open for 30 days. Old green checks are not proof against today's main: request a
-fresh rebase and checks, or replace the obsolete PR. Do not merge overlapping
-React/framework groups independently without checking what each still changes.
+**Allow auto-merge** and squash merging; Dependabot security updates; and on
+`main`, both checks required and branches up to date before merging. No secret
+or variable. Use `pull_request` in the workflow, never `pull_request_target`:
+[GitHub blocks it](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+in public repositories, and the run fails before it starts, with nothing on the
+pull request to say so.
 
-Sources: [GitHub's Dependabot automation guide](https://docs.github.com/en/code-security/tutorials/secure-your-dependencies/automate-dependabot-with-actions),
-[Dependabot options](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference),
-and [GitHub token event behavior](https://docs.github.com/en/actions/how-tos/writing-workflows/choosing-when-your-workflow-runs/triggering-a-workflow).
+Sources: [options](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference),
+[Dependabot with Actions](https://docs.github.com/en/code-security/tutorials/secure-your-dependencies/automate-dependabot-with-actions),
+[when updates stop](https://docs.github.com/en/code-security/reference/supply-chain-security/troubleshoot-dependabot/dependabot-updates-stopped).

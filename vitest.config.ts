@@ -10,7 +10,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
-    setupFiles: ["src/test/dom.ts"],
+    setupFiles: ["src/test/clock.ts", "src/test/dom.ts"],
     exclude: ["src/**/*.live.test.ts"],
   },
 });

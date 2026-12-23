@@ -1,20 +1,9 @@
 name: Checks
 
-# What this is for, and what it deliberately is not.
-#
-# Cloudflare Workers Builds deploys. It runs `npm run build`, so a change that
-# does not compile never reaches production whether or not this file exists —
-# and duplicating that here bought nothing but a second copy of the same
-# failure, several minutes later.
-#
-# What Workers Builds does NOT run is the test suite, the linter, the formatter,
-# or the type checker on files the bundle never reaches — the tests themselves,
-# most of all. Those ran nowhere but somebody's laptop, which is to say they ran
-# whenever that person remembered. That is the whole job of this workflow.
-#
-# It also runs on the pull request, before the merge, rather than on the push
-# after it. A red check on a branch is a conversation; a red deploy on `main`
-# is an incident.
+# Workers Builds deploys, and refuses what does not compile. This runs what it
+# does not: the tests, the linter, the formatter, the type checker on files the
+# bundle never reaches, and the built site in a browser. Before the merge,
+# since nobody reviews a dependency update that passes (docs/dependency-updates.md).
 on:
   pull_request:
   push:
@@ -35,9 +24,14 @@ jobs:
     # is deliberately plain: renaming it silently stops protecting `main`
     name: Verify
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
+      # both actions are GitHub's own; a third party's would be pinned to a
+      # commit
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -46,10 +40,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      # `npm ci` installs from the lockfile alone and fails outright when it
-      # and package.json disagree, which is worth catching on its own
+      # fails when the lockfile and package.json disagree, and when a package
+      # wants to run a script as it installs that `allowScripts` does not
+      # answer. a flag here rather than in .npmrc, where it would also stop the
+      # `npx wrangler` that Workers Builds deploys with
       - name: Install
-        run: npm ci
+        run: npm ci --strict-allow-scripts
 
       # the type checker, and the closest thing to a linter here: it reads the
       # .astro files and the tests too, neither of which the bundler type
@@ -70,3 +66,8 @@ jobs:
       # should be reading in review
       - name: Formatting
         run: npm run format:check
+
+      # the build, served as production serves it, in the runner's own Chrome;
+      # everything outside is stubbed. smoke/ says what it covers
+      - name: Smoke test
+        run: npm run smoke

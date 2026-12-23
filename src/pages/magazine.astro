@@ -1,7 +1,7 @@
 ---
 /*
-  A static file (ADR 0012): the island reads `?article=` and asks WordPress
-  itself, so serving this costs the Worker nothing.
+  A static file (ADR 0012): the island reads `?article=` and `?page=` and asks
+  WordPress itself, so serving this costs the Worker nothing.
 */
 import { InDesignExport } from "~/components/indesign-export";
 import Dashboard from "~/layouts/dashboard.astro";
@@ -11,7 +11,7 @@ export const prerender = true;
 ---
 
 <Dashboard title="InDesign Export" width="form">
-  <EarlyFetch slot="head" early={"article"} />
+  <EarlyFetch slot="head" early={"article-or-recent"} />
   <div class="space-y-6">
     <InDesignExport client:only="react" />
   </div>

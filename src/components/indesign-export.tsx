@@ -29,12 +29,14 @@ import { Reading } from "./read-state";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
+import { RecentArticles } from "./recent-articles";
+import { pageOf } from "~/lib/services/wordpress/urls";
 import { useArticleFromAddress } from "./use-article";
 
 type Article = Awaited<ReturnType<typeof scrapeArticle>>;
 
 export function InDesignExport() {
-  const { typed, reading, article, error } = useArticleFromAddress();
+  const { params, typed, reading, article, error } = useArticleFromAddress();
 
   return (
     <div className="space-y-6">
@@ -49,6 +51,10 @@ export function InDesignExport() {
       {reading && <Reading>Reading the article…</Reading>}
 
       {article && <Fields article={article} />}
+
+      {!reading && !article && (
+        <RecentArticles action="/magazine" page={pageOf(params)} />
+      )}
     </div>
   );
 }

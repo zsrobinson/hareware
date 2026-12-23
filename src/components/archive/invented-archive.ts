@@ -48,11 +48,10 @@ export const post = (
   views: UNREAD.includes(id)
     ? { status: "unavailable" }
     : id === UNOPENED
-      ? { status: "counted", total: 0, byMonth: {} }
+      ? { status: "counted", total: 0 }
       : {
           status: "counted",
           total: id * 37,
-          byMonth: { [date.slice(0, 7)]: id * 37 },
         },
   credits,
   problems: [],

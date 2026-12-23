@@ -22,20 +22,19 @@ export type Preset =
   | "last-school-year"
   | "custom";
 
-/* the calendar's own periods, then the rolling ranges; `short` is what a
-   narrow toolbar shows */
-export const PRESETS: { id: Preset; label: string; short?: string }[] = [
+/* the calendar's own periods, then the rolling ranges */
+export const PRESETS: { id: Preset; label: string }[] = [
   { id: "all", label: "All time" },
   { id: "semester", label: "This semester" },
   { id: "last-semester", label: "Last semester" },
   { id: "year", label: "This year" },
   { id: "school-year", label: "This school year" },
   { id: "last-school-year", label: "Last school year" },
-  { id: "3m", label: "Last 3 months", short: "3 months" },
-  { id: "6m", label: "Last 6 months", short: "6 months" },
-  { id: "12m", label: "Last 12 months", short: "12 months" },
-  { id: "2y", label: "Last 2 years", short: "2 years" },
-  { id: "custom", label: "Custom range", short: "Custom" },
+  { id: "3m", label: "Last 3 months" },
+  { id: "6m", label: "Last 6 months" },
+  { id: "12m", label: "Last 12 months" },
+  { id: "2y", label: "Last 2 years" },
+  { id: "custom", label: "Custom range" },
 ];
 
 const ROLLING: Preset[] = ["3m", "6m", "12m", "2y"];

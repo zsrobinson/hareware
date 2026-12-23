@@ -19,13 +19,7 @@ const CLOCKS_MS = 10 * 60_000;
 
 export type ArticleViews =
   /** not read, not readable, or the article is newer than the ask */
-  | { status: "unavailable" }
-  | {
-      status: "counted";
-      total: number;
-      /** by `YYYY-MM`, in the site's own time; a month with none is left out */
-      byMonth: Record<string, number>;
-    };
+  { status: "unavailable" } | { status: "counted"; total: number };
 
 export type ViewsSummary =
   | { status: "reading" }
@@ -70,7 +64,6 @@ export function withViews(archive: Archive, read: ViewsRead): Archive {
         views: {
           status: "counted",
           total: Object.values(byMonth ?? {}).reduce((a, b) => a + b, 0),
-          byMonth: byMonth ?? {},
         },
       };
     }),

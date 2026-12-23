@@ -17,8 +17,6 @@ export type CreditLine = {
   printed: string;
   /** the people credited, in order. Empty when nothing in `printed` parsed */
   names: string[];
-  /** parts of `printed` read as description rather than a name */
-  asides: string[];
 };
 
 /** a credit paragraph is short; a body paragraph mentioning "By:" is not */
@@ -40,7 +38,7 @@ export function creditLines(texts: string[], labels: Label[]): CreditLine[] {
       label: label.label,
       role: label.role,
       printed,
-      ...names(printed),
+      names: names(printed),
     });
   }
   return lines;
@@ -91,8 +89,6 @@ export function paragraphs(html: string): string[] {
 
 /* the elements whose text is prose: the blocks the Word Counter counts */
 const PROSE = new Set(["P", "H2", "H3", "LI"]);
-/* where one run of text ends and the next begins; any other element is
-   inline, and "wo<em>r</em>d" is one word */
 /* not the article's prose, whatever paragraphs they hold: captions, the
    classic editor's and the block editor's, and what a figure frames (an
    image, a pull quote repeating the text, a table) or an embed shows */
@@ -112,6 +108,8 @@ const NOT_PROSE = [
   "noscript",
   "template",
 ].join(", ");
+/* where one run of text ends and the next begins; any other element is
+   inline, and "wo<em>r</em>d" is one word */
 const BLOCK =
   /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DD|DIV|DL|DT|FIGCAPTION|FIGURE|FOOTER|H[1-6]|HEADER|HR|LI|OL|P|PRE|SECTION|TABLE|TBODY|TD|TH|THEAD|TR|UL)$/;
 
@@ -216,28 +214,18 @@ function compileMatcher(labels: Label[]) {
  * The people in a printed credit. "Testudo, as told to Seth Buus" credits Seth
  * Buus; "Godzilla (Translated by Joseph Kleinman)" credits Joseph Kleinman;
  * any other parenthesis, and any piece starting in lower case ("cover image"),
- * is an aside.
+ * is not a name.
  */
-export function names(printed: string): { names: string[]; asides: string[] } {
-  const asides: string[] = [];
+export function names(printed: string): string[] {
   let text = printed;
 
-  const toldTo = /^(.*?),?\s+as told to\s+(.+)$/i.exec(text);
-  if (toldTo) {
-    asides.push(`${toldTo[1]!.trim()}, as told to`);
-    text = toldTo[2]!;
-  }
+  const toldTo = /^.*?,?\s+as told to\s+(.+)$/i.exec(text);
+  if (toldTo) text = toldTo[1]!;
 
-  const translated = /^(.*?)\(\s*translated by\s+([^)]+)\)(.*)$/i.exec(text);
-  if (translated) {
-    asides.push(`${translated[1]!.trim()} (translated)`);
-    text = `${translated[2]}${translated[3]}`;
-  }
+  const translated = /^.*?\(\s*translated by\s+([^)]+)\)(.*)$/i.exec(text);
+  if (translated) text = `${translated[1]}${translated[2]}`;
 
-  text = text.replace(/\(([^)]*)\)/g, (_, inside: string) => {
-    asides.push(inside.trim());
-    return "";
-  });
+  text = text.replace(/\([^)]*\)/g, "");
 
   const found: string[] = [];
   for (const piece of text.split(/;|,|\s+&\s+|\s+and\s+/i)) {
@@ -249,9 +237,8 @@ export function names(printed: string): { names: string[]; asides: string[] } {
 
     /* a name starts with a capital or a digit (7 Orange Crushes); "cover
        image" and "in memoriam for …" do not */
-    if (/^[\p{Ll}]/u.test(name)) asides.push(name);
-    else found.push(name);
+    if (!/^[\p{Ll}]/u.test(name)) found.push(name);
   }
 
-  return { names: found, asides };
+  return found;
 }

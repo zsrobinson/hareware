@@ -44,8 +44,8 @@ test("merges each article's views by post id, and its total", () => {
     fetchedAt: "2026-11-09T17:00:00Z",
   });
   expect(views(merged).slice(0, 2)).toEqual([
-    { status: "counted", total: 42, byMonth: { "2026-09": 40, "2026-10": 2 } },
-    { status: "counted", total: 7, byMonth: { "2026-10": 7 } },
+    { status: "counted", total: 42 },
+    { status: "counted", total: 7 },
   ]);
 });
 
@@ -61,7 +61,6 @@ test("an article missing from the count was read by nobody, unless it is newer t
   expect(read("2026-11-09T17:00:00Z")).toEqual({
     status: "counted",
     total: 0,
-    byMonth: {},
   });
   expect(read("2026-11-09T14:00:00Z")).toEqual({ status: "unavailable" });
   /* asked before it was published, answered after: no proof either way */
@@ -95,7 +94,7 @@ test("views that could not be read are unavailable on every article, never zero"
 const READ = { status: "read", fetchedAt: "2026-11-09T16:00:00Z" } as const;
 const old = (total: number) => ({
   publishedAt: "2026-09-01T10:00:00Z",
-  views: { status: "counted", total, byMonth: {} } as const,
+  views: { status: "counted", total } as const,
 });
 
 test("a count of views looks short once three, and a tenth, of its month-old articles have none", () => {

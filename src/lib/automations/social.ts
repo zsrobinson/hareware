@@ -54,22 +54,28 @@ export type SocialPlan =
   | { status: "failed"; summary: string }
   | {
       status: "ready";
-      /** the previous run: everything published after it is announced */
+      /** what is announced published after `since`, and by `until` */
       since: string;
+      until: string;
       roleId: string;
       weekday: string;
       articles: Pick<Post, "id" | "title" | "link" | "publishedAt">[];
     };
 
 /**
- * The reminder announces everything published since the run before: at 8am,
- * since 8am yesterday. A post scheduled for 9am is announced the next morning.
+ * The reminder announces the day up to the last 8am, whenever it runs, so each
+ * morning's window begins where the one before ended. A run by hand at 10am
+ * announces what 8am's did or should have; a post from 9am is the next
+ * morning's, and would be announced twice if the window ended at `now`.
  */
-export function windowStart(now: Date): Date {
+export function announcedWindow(now: Date): { since: Date; until: Date } {
   const eastern = easternNow(now);
   const lastRunDay =
     eastern.hour >= REMINDER_HOUR ? eastern.date : dayBefore(eastern.date);
-  return easternInstant(dayBefore(lastRunDay), REMINDER_HOUR);
+  return {
+    since: easternInstant(dayBefore(lastRunDay), REMINDER_HOUR),
+    until: easternInstant(lastRunDay, REMINDER_HOUR),
+  };
 }
 
 export async function planSocialPing(
@@ -84,7 +90,7 @@ export async function planSocialPing(
       summary: `Not set up: no poster role for ${weekday}`,
     };
 
-  const since = windowStart(now);
+  const { since, until } = announcedWindow(now);
   let posts: Post[];
   try {
     posts = await postsPublishedAfter(since, read);
@@ -98,10 +104,11 @@ export async function planSocialPing(
   return {
     status: "ready",
     since: since.toISOString(),
+    until: until.toISOString(),
     roleId,
     weekday,
     articles: posts
-      .filter((post) => Date.parse(post.publishedAt) <= now.getTime())
+      .filter((post) => Date.parse(post.publishedAt) <= until.getTime())
       .map(({ id, title, link, publishedAt }) => ({
         id,
         title,
@@ -161,8 +168,12 @@ export async function sendSocialPing(
   if (plan.status === "misconfigured") return misconfigured(plan.summary);
   if (plan.status === "failed") return failed(plan.summary);
 
-  const since = easternLabel(plan.since);
-  if (plan.articles.length === 0) return skipped(`Nothing new since ${since}`);
+  /* by hand, later than the window's end, "since" would claim to cover more */
+  const when =
+    Date.parse(plan.until) < now.getTime()
+      ? `between ${easternLabel(plan.since)} and ${easternLabel(plan.until)}`
+      : `since ${easternLabel(plan.since)}`;
+  if (plan.articles.length === 0) return skipped(`Nothing new ${when}`);
 
   const listed = plan.articles.slice(0, MAX_ARTICLES);
   const unlisted = plan.articles.length - listed.length;
@@ -201,6 +212,6 @@ export async function sendSocialPing(
   const extra =
     unlisted > 0 ? ` (${listed.length} listed, +${unlisted} more)` : "";
   return ok(
-    `${verb} ${articles(plan.articles.length)} published since ${since}${extra}`,
+    `${verb} ${articles(plan.articles.length)} published ${when}${extra}`,
   );
 }

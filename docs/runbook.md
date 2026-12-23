@@ -84,7 +84,10 @@ back on under Actions → Reminder check → Enable workflow.
 
 **A missed morning is not made up.** The next run covers its own day only. Look
 in `#instagram-posting` first; if the reminder is not there,
-[run it by hand](#running-the-reminder-by-hand) before the next 8am.
+[run it by hand](#running-the-reminder-by-hand) before the next 8am. Whenever it
+runs, it announces the day up to the last 8am, and leaves anything newer to the
+next morning. So a run after a reminder that did post sends that one again,
+pings included.
 
 [Silent failures](agents/silent-failures.md) lists the ways these systems report
 success without doing the thing. Read it before fixing any of them.

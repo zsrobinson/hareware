@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { afterEach, expect, test, vi } from "vitest";
 import { useArchive } from "./archive-data";
 
@@ -79,10 +80,11 @@ function setUp(
       });
     }),
   );
+  const kept: string[] = [];
   const opened = vi.fn(async () => ({
     match: async (key: string) =>
       stored[key] ? Response.json(stored[key]) : undefined,
-    put: async () => {},
+    put: async (key: string) => void kept.push(key),
   }));
   vi.stubGlobal("caches", { open: opened });
 
@@ -92,7 +94,7 @@ function setUp(
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return { asked, opened, wrapper };
+  return { asked, kept, opened, wrapper };
 }
 
 afterEach(() => {
@@ -192,6 +194,30 @@ test("the page gets a turn while a long read is parsed", async () => {
   expect(ready.status === "ready" && ready.archive.articles).toHaveLength(120);
   expect(parsedByTheTurn).toBeLessThan(120);
   parse.mockRestore();
+});
+
+/* WordPress may never add up again, and an error then would be everyone's
+   archive gone for good */
+test("a read WordPress leaves short is shown, and said, but not kept", async () => {
+  const warning = vi.spyOn(toast, "warning");
+  const post = {
+    id: 1,
+    date_gmt: "2026-10-01T10:00:00",
+    link: "https://theumdhare.com/1/",
+    title: { rendered: "Post 1" },
+    categories: [],
+    content: { rendered: "<p>Article by: Penn Name</p>" },
+  };
+  /* counted twice, listed once */
+  const { wrapper, kept } = setUp(Response.json(SHEET), {}, undefined, [
+    post,
+    post,
+  ]);
+  const { result } = renderHook(() => useArchive(), { wrapper });
+
+  await waitFor(() => expect(result.current.status).toBe("ready"));
+  expect(warning.mock.calls[0]?.[0]).toContain("left out 1 of its 2 articles");
+  expect(kept).not.toContain(SNAPSHOT);
 });
 
 /* the archive's one article, once views have had their say */

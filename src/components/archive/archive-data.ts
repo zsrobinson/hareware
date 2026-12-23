@@ -101,9 +101,10 @@ async function readSnapshot(fresh = false): Promise<Snapshot> {
   report({ read: 0, total: 0 });
   /* one after the other: sent to WordPress directly, together they are what
      gets throttled */
-  const posts = await allPosts((read, total) => report({ read, total }), {
-    fresh,
-  });
+  const { posts, missing } = await allPosts(
+    (read, total) => report({ read, total }),
+    { fresh },
+  );
   const sections = await categories({ fresh });
 
   const parsed: SourcePost[] = [];
@@ -128,7 +129,14 @@ async function readSnapshot(fresh = false): Promise<Snapshot> {
     categories: sections.map((category) => [category.id, category.name]),
     fetchedAt: new Date().toISOString(),
   };
-  void toStorage(SNAPSHOT_STORED, snapshot);
+  /* a short read is shown, since it may be all there is to have, but never
+     kept or passed off as whole */
+  if (missing === 0) void toStorage(SNAPSHOT_STORED, snapshot);
+  else
+    toast.warning(
+      `WordPress left out ${missing} of its ${posts.length + missing} articles. Reload in a few minutes.`,
+      { id: "wordpress-short" },
+    );
   return snapshot;
 }
 

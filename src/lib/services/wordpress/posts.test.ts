@@ -38,7 +38,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 test("every page is read", async () => {
   wordpress(() => ({ of: 250 }));
-  expect(await allPosts()).toHaveLength(250);
+  const { posts, missing } = await allPosts();
+  expect(posts).toHaveLength(250);
+  expect(missing).toBe(0);
 });
 
 /* page 1 from after a post was published, page 2 from before: the post
@@ -47,14 +49,23 @@ test("pages from either side of a new post are read again", async () => {
   wordpress((page, attempt) => ({
     of: page === 2 && attempt === 1 ? 150 : 151,
   }));
-  const ids = (await allPosts()).map((post) => post.id);
+  const { posts, missing } = await allPosts();
+  const ids = posts.map((post) => post.id);
+  expect(missing).toBe(0);
   expect(new Set(ids).size).toBe(151);
   expect(ids).toHaveLength(151);
 });
 
-test("a read that never adds up fails rather than answering short", async () => {
+test("a read that never adds up says how many posts it is missing", async () => {
   wordpress((page) => ({ of: page === 2 ? 150 : 151 }));
-  await expect(allPosts()).rejects.toThrow("changed while being read");
+  const { posts, missing } = await allPosts();
+  expect(posts).toHaveLength(150);
+  expect(missing).toBe(1);
+});
+
+test("no total is nothing to check against", async () => {
+  wordpress(() => ({ of: 250, headers: { "x-wp-total": "" } }));
+  expect((await allPosts()).posts).toHaveLength(250);
 });
 
 test("a full page with no count of the rest is not taken for them all", async () => {

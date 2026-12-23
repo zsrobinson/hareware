@@ -35,30 +35,27 @@ type ApiPost = {
 };
 
 /**
- * every published post, newest first. Throws rather than answering short.
- * `onPage` hears each page as it lands, for a page that shows the progress
+ * every published post, newest first, and how many WordPress counts beyond
+ * them. `onPage` hears each page as it lands, for a page that shows the
+ * progress
  */
 export async function allPosts(
   onPage?: (read: number, total: number) => void,
   read: ReadOptions = {},
-): Promise<Post[]> {
+): Promise<{ posts: Post[]; missing: number }> {
   /* WordPress's cache keeps each page on its own, so just after a post is
-     published one page can hold it while the next is from before: a post is
-     on both, or on neither. Read past the cache, they agree */
-  const posts =
-    (await everyPage(onPage, read)) ??
-    (await everyPage(onPage, { ...read, fresh: true }));
-  if (!posts) throw new Error("wordpress posts changed while being read");
-  return posts;
+     published one page can hold it while the next is from before, and a post
+     is on neither. Read past the cache, they agree */
+  const all = await everyPage(onPage, read);
+  return all.missing === 0 ? all : everyPage(onPage, { ...read, fresh: true });
 }
 
-/* every page's posts, or null when they are not as many as WordPress says */
 async function everyPage(
   onPage: ((read: number, total: number) => void) | undefined,
   read: ReadOptions,
-): Promise<Post[] | null> {
+): Promise<{ posts: Post[]; missing: number }> {
   const posts = new Map<number, Post>();
-  const totals = new Set<number>();
+  let counted = 0;
 
   for (let page = 1; ; page++) {
     const { rows, totalPages, total } = await readPage(
@@ -70,15 +67,16 @@ async function everyPage(
       read,
     );
     for (const post of rows) posts.set(post.id, post);
-    if (total !== null) totals.add(total);
-    /* a full page and no count: there may be more, and no way to tell */
-    else if (rows.length >= PER_PAGE)
+    counted = Math.max(counted, total ?? 0);
+    /* a full page and no count of pages: there may be more */
+    if (totalPages === null && rows.length >= PER_PAGE)
       throw new Error("wordpress did not say how many posts there are");
-    onPage?.(page, totalPages);
-    if (page < totalPages) continue;
-
-    const agree = [...totals].every((count) => count === posts.size);
-    return agree ? [...posts.values()] : null;
+    onPage?.(page, totalPages ?? 1);
+    if (page >= (totalPages ?? 1))
+      return {
+        posts: [...posts.values()],
+        missing: Math.max(0, counted - posts.size),
+      };
   }
 }
 
@@ -125,7 +123,11 @@ async function readPage(
   query: Record<string, string>,
   describe: string,
   read: ReadOptions = {},
-): Promise<{ rows: Post[]; totalPages: number; total: number | null }> {
+): Promise<{
+  rows: Post[];
+  totalPages: number | null;
+  total: number | null;
+}> {
   const params = new URLSearchParams({
     per_page: String(PER_PAGE),
     status: "publish",
@@ -151,7 +153,7 @@ async function readPage(
 
   return {
     rows: (body as ApiPost[]).map(toPost),
-    totalPages: count("x-wp-totalpages") ?? 1,
+    totalPages: count("x-wp-totalpages"),
     total: count("x-wp-total"),
   };
 }

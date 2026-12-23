@@ -21,6 +21,7 @@ const { pathname, returnTo } = Astro.props;
   >
     <a
       href="/"
+      aria-label="HareWare, home"
       class="hover:bg-sidebar-accent flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1.5 transition-colors"
     >
       <img
@@ -39,11 +40,17 @@ const { pathname, returnTo } = Astro.props;
     <button
       id="sidebar-toggle"
       type="button"
-      aria-label="Collapse sidebar"
       aria-controls="shell"
-      class="text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors"
+      class="text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors"
     >
       <PanelLeftIcon className="size-4" />
+      {/* what a press does, whatever folded it: this button or a panel */}
+      <span class="sr-only group-data-[state=collapsed]/shell:hidden">
+        Collapse sidebar
+      </span>
+      <span class="sr-only hidden group-data-[state=collapsed]/shell:inline">
+        Expand sidebar
+      </span>
     </button>
   </div>
 

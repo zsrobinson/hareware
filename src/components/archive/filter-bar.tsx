@@ -32,7 +32,7 @@ import { FieldRow, FieldRows } from "~/components/field-row";
 import { BottomSheet, PanelGroup, useIsPhone } from "~/components/panel";
 import { ArchiveSearch } from "./archive-search";
 import { Choice } from "./choice";
-import { PRESETS, type FilterState } from "./filters";
+import { PRESETS, sameChoice, type FilterState } from "./filters";
 import { counted } from "./chart-slice";
 import { EDITED } from "./edited";
 import { SectionDot } from "./section-name";
@@ -239,8 +239,9 @@ export function FilterBar({
   const clear = opening;
   const changed = JSON.stringify(state) !== JSON.stringify(clear);
   const differs = (key: "preset" | "sections" | "roles") =>
-    JSON.stringify(state[key]) !== JSON.stringify(opening[key]) ||
-    (key === "preset" && state.preset === "custom");
+    key === "preset"
+      ? state.preset !== opening.preset || state.preset === "custom"
+      : !sameChoice(state[key], opening[key]);
   /* on a phone, counted on the button that opens the sheet: every
      difference from the saved view, or where there are no views, the
      filters the sheet hides */

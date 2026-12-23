@@ -265,6 +265,19 @@ test("whatever differs from the view as saved is an edit, and Reset takes it all
   ]);
   expect(resetView(changed, views)).toEqual(everyone);
 
+  /* the same sections, ticked in another order, are the same filter */
+  const two = [
+    { ...views[0]!, filters: { sections: ["News", "Sports"] } },
+    ...views.slice(1),
+  ];
+  expect(
+    differences(
+      openingState(two[0]!, two),
+      { ...openingOf(two[0]!), sections: ["Sports", "News"] },
+      two,
+    ),
+  ).toEqual([]);
+
   /* a sort held while a chart shows is not on screen to differ */
   const chart = changeView(
     changed,

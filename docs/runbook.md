@@ -84,7 +84,10 @@ back on under Actions → Reminder check → Enable workflow.
 
 **A missed morning is not made up.** The next run covers its own day only. Look
 in `#instagram-posting` first; if the reminder is not there,
-[run it by hand](#running-the-reminder-by-hand) before the next 8am.
+[run it by hand](#running-the-reminder-by-hand) before the next 8am. Whenever it
+runs, it announces the day up to the last 8am, and leaves anything newer to the
+next morning. So a run after a reminder that did post sends that one again,
+pings included.
 
 [Silent failures](agents/silent-failures.md) lists the ways these systems report
 success without doing the thing. Read it before fixing any of them.
@@ -171,7 +174,8 @@ curl -X POST \
 ```
 
 `?dry=1` says what it would post and posts nothing. `?silent=1` posts and pings
-nobody. **With neither, it posts to `#instagram-posting` and pings that day's
+nobody. Each counts whatever its value, so `?dry=0` is a dry run too, and an
+option it does not know is refused. **With neither, it posts to `#instagram-posting` and pings that day's
 poster.** A run by hand that fails says so in its answer and not in
 `#carl-bot`.
 

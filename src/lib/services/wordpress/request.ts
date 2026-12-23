@@ -18,7 +18,7 @@
 import { takeEarly } from "~/lib/early-requests";
 import { fetchWithin } from "~/lib/fetch-within";
 import { errorMessage } from "~/lib/utils";
-import { viaHareWare } from "./urls";
+import { pastCache, viaHareWare } from "./urls";
 
 /** WordPress turned the request away for now; waiting a minute is the fix */
 export class Throttled extends Error {}
@@ -30,8 +30,8 @@ const sleep = (ms: number) => new Promise((wake) => setTimeout(wake, ms));
 
 export type ReadOptions = {
   /**
-   * past every cache, for a read someone asked for, such as Refresh after a
-   * fix in WordPress
+   * past every cache, for a read that must be current: Refresh after a fix in
+   * WordPress, or the reminder's own run
    */
   fresh?: boolean;
 };
@@ -60,12 +60,13 @@ export async function readWordPress(
     }
   }
 
+  const address = fresh ? pastCache(url) : url;
   for (let attempt = 1; ; attempt++) {
     let response: Response | undefined;
     let failure: unknown;
     try {
       /* a reader on a slow connection can see it is slow, and leave */
-      response = await fetchWithin(url, undefined, {
+      response = await fetchWithin(address, undefined, {
         stream: typeof document !== "undefined",
       });
     } catch (thrown) {

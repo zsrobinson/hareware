@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { testLog } from "~/lib/db/test-log";
 import { recent, record } from "~/lib/log";
 import { ALL, runAutomations, runScheduled } from "./run";
-import { sendSocialPing, windowStart } from "./social";
+import { announcedWindow, sendSocialPing } from "./social";
 import { SOCIAL_ROLE_IDS } from "./config";
 import { postedId } from "~/lib/services/discord/posted-button";
 
@@ -71,18 +71,74 @@ test("pings the day's role with what published since the last run", async () => 
   expect(body.allowed_mentions.roles).toEqual([SOCIAL_ROLE_IDS.Thursday]);
 });
 
-test("the window opens at the previous 8am Eastern, through DST", () => {
-  expect(windowStart(eightAm).toISOString()).toBe("2026-09-02T12:00:00.000Z");
-  /* the morning after clocks go back: yesterday's 8am was still EDT */
-  expect(windowStart(new Date("2026-11-02T13:00:00Z")).toISOString()).toBe(
-    "2026-11-01T13:00:00.000Z",
+test.each([
+  /* when it runs, and the window's two ends */
+  ["at 8am", "2026-09-03T12:00:00Z", "2026-09-02T12", "2026-09-03T12"],
+  ["just after", "2026-09-03T12:00:09Z", "2026-09-02T12", "2026-09-03T12"],
+  ["that night", "2026-09-04T03:59:00Z", "2026-09-02T12", "2026-09-03T12"],
+  ["at 7am", "2026-09-03T11:00:00Z", "2026-09-01T12", "2026-09-02T12"],
+  /* clocks go back on November 1 and forward on March 14 */
+  [
+    "the day clocks go back",
+    "2026-11-01T13:00:00Z",
+    "2026-10-31T12",
+    "2026-11-01T13",
+  ],
+  ["7am that day", "2026-11-01T12:00:00Z", "2026-10-30T12", "2026-10-31T12"],
+  ["its second 1am", "2026-11-01T06:30:00Z", "2026-10-30T12", "2026-10-31T12"],
+  ["the day after", "2026-11-02T13:00:00Z", "2026-11-01T13", "2026-11-02T13"],
+  [
+    "the day clocks go forward",
+    "2027-03-14T12:00:00Z",
+    "2027-03-13T13",
+    "2027-03-14T12",
+  ],
+  ["7am that day", "2027-03-14T11:00:00Z", "2027-03-12T13", "2027-03-13T13"],
+  ["the day after", "2027-03-15T12:00:00Z", "2027-03-14T12", "2027-03-15T12"],
+])("announces the day up to the last 8am: run %s", (_, now, since, until) => {
+  expect(announcedWindow(new Date(now))).toEqual({
+    since: new Date(`${since}:00:00Z`),
+    until: new Date(`${until}:00:00Z`),
+  });
+});
+
+/* yesterday's 8am never ran, and somebody makes up for it at each of these */
+test.each([
+  ["at 10am", "2026-09-02T14:00:00Z"],
+  ["at 7am, just before the next", "2026-09-03T11:00:00Z"],
+])("a missed morning made up %s: every article once", async (_, byHand) => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const { discord } = mockWordPress([
+    post("Before", "2026-09-02T11:00:00", "before-the-missed-run", 1),
+    post("Between", "2026-09-02T13:00:00", "after-the-missed-run", 2),
+    post("Early", "2026-09-03T10:30:00", "early-next-morning", 3),
+  ]);
+
+  vi.useFakeTimers({ now: new Date(byHand) });
+  await runAutomations(env, new Date(), ALL);
+  await runScheduled(
+    {
+      scheduledTime: eightAm.getTime(),
+      cron: "0 * * * *",
+    } as ScheduledController,
+    env,
   );
-  expect(windowStart(new Date("2026-11-01T13:00:00Z")).toISOString()).toBe(
-    "2026-10-31T12:00:00.000Z",
-  );
-  /* before 8am, the last run was yesterday's, so the window opens the day before */
-  expect(windowStart(new Date("2026-09-03T11:00:00Z")).toISOString()).toBe(
-    "2026-09-01T12:00:00.000Z",
+
+  const slugs = (call: number) =>
+    JSON.stringify(discord.mock.calls[call]![0]).match(/posted:[\w-]+/g);
+  expect(slugs(0)).toEqual([postedId("before-the-missed-run")]);
+  expect(slugs(1)).toEqual([
+    postedId("after-the-missed-run"),
+    postedId("early-next-morning"),
+  ]);
+});
+
+test("a run later in the day says which day it looked at", async () => {
+  mockWordPress([post("Nine", "2026-09-03T13:00:00", "nine")]);
+
+  const tenAm = new Date("2026-09-03T14:00:00Z");
+  expect((await sendSocialPing(env, tenAm)).summary).toBe(
+    "Nothing new between Wed, Sep 2, 8:00 AM and Thu, Sep 3, 8:00 AM",
   );
 });
 
@@ -246,6 +302,18 @@ test("a headline cannot ping the server through the ping", async () => {
   expect(body).toContain("everyone");
   expect(body).toContain(`<@&${SOCIAL_ROLE_IDS.Thursday}>`);
   expect(body).not.toContain("@everyone");
+});
+
+test("a headline keeps its own asterisks, inside the bold", async () => {
+  const { discord } = mockWordPress([
+    post("&#8220;Oh f**k it&#8221;", "2026-09-03T10:00:00", "x"),
+  ]);
+
+  await sendSocialPing(env, eightAm);
+
+  expect(discord.mock.calls[0]![0].components[0].content).toBe(
+    `<@&${SOCIAL_ROLE_IDS.Thursday}> **“Oh f\\*\\*k it”**`,
+  );
 });
 
 test("posts that lost their dates are a failure, not a quiet day", async () => {

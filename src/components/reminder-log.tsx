@@ -49,7 +49,6 @@ const SOURCES: Record<Row["source"], string> = {
   cron: "Schedule",
   manual: "Manual",
   button: "Someone",
-  command: "Someone",
 };
 
 export function ReminderLog({

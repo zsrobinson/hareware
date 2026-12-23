@@ -169,14 +169,10 @@ export async function sendSocialPing(
         id: postedId(toArticleSlug(article.link)),
         style: "danger",
       },
-      ...(HAREWARE_ORIGIN
-        ? [
-            {
-              label: "Open Post Generator",
-              url: `${HAREWARE_ORIGIN}/generate?article=${toArticleSlug(article.link)}`,
-            },
-          ]
-        : []),
+      {
+        label: "Open Post Generator",
+        url: `${HAREWARE_ORIGIN}/generate?article=${toArticleSlug(article.link)}`,
+      },
     ),
   ]);
   /* without it, the articles past the limit are announced nowhere */

@@ -37,9 +37,7 @@ export async function reportFailure(
               "",
               `\`\`\`\n${clip(summary)}\n\`\`\``,
               "",
-              HAREWARE_ORIGIN
-                ? `${retry} [See the history](${HAREWARE_ORIGIN}/reminder)`
-                : retry,
+              `${retry} [See the history](${HAREWARE_ORIGIN}/reminder)`,
             ].join("\n"),
           ),
         ],

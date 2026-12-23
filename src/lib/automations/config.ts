@@ -27,9 +27,5 @@ export const SOCIAL_ROLE_IDS: Record<string, string | undefined> = {
   Sunday: DISCORD_ROLES["Weekend Poster"],
 };
 
-/**
- * for links in cron messages, which have no request to take an origin from;
- * optional
- */
-export const HAREWARE_ORIGIN: string | undefined =
-  "https://hareware.zsrobinson.com";
+/** for links in cron messages, which have no request to take an origin from */
+export const HAREWARE_ORIGIN = "https://hareware.zsrobinson.com";

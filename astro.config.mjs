@@ -49,10 +49,10 @@ export default defineConfig({
     prerenderEnvironment: "node",
   }),
 
-  // opt-in rather than prefetchAll: a link marked data-astro-prefetch has its
-  // page fetched on hover. the pages are static shells, so that reads nothing
-  // from WordPress; Instagram Posts reads the article itself on hover
-  prefetch: { prefetchAll: false, defaultStrategy: "hover" },
+  // left unset, the router fetches every link's page on hover, for nothing:
+  // pages are served to be checked again on every visit, so the click asks
+  // for the page anyway. Instagram Posts reads the article itself on hover
+  prefetch: { prefetchAll: false },
 
   vite: {
     plugins: [tailwindcss()],

@@ -51,8 +51,11 @@ the channel before sending it again.
 **WordPress.com throttles what its cache cannot answer, per address, and says
 nothing about it.** No limit is documented. A dozen uncached requests at once
 from one address drew 429s; the same through the Worker, which leaves from
-Cloudflare's many addresses, drew none; cached answers are never refused
-(2026-11-08). The 429 is a small HTML page from its edge with no
+Cloudflare's many addresses, drew none, and neither did cached answers (2026-11-08).
+The Worker is no way round it: of four pages of posts read through production
+one after another, the third and fourth drew 429s, and the third was answered
+about 20 seconds later (2026-12-23). So pages are read one at a time, never side
+by side to save time. The 429 is a small HTML page from its edge with no
 `Retry-After`, no rate-limit headers and no CORS headers, and a throttled
 WordPress has also answered `200` with an HTML page. So every read goes through
 `readWordPress()`, retries on waits of our own choosing, and `jsonOf()` turns a

@@ -2,29 +2,35 @@
 
 const ZONE = "America/New_York";
 
+/* made once: a table writes hundreds of dates, and `toLocaleDateString` makes
+   a formatter for each, which costs far more than using one */
+const DATE = new Intl.DateTimeFormat("en-US", {
+  timeZone: ZONE,
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+const MONTH = new Intl.DateTimeFormat("en-US", {
+  timeZone: ZONE,
+  month: "short",
+  year: "numeric",
+});
+
+/* a link can name a date that is none, and `format` throws on one */
+const written = (as: Intl.DateTimeFormat, date: Date) =>
+  Number.isNaN(date.getTime()) ? "Invalid Date" : as.format(date);
+
 /** "Nov 6, 2026", from an instant or a `YYYY-MM-DD` */
 export function formatDate(value: string): string {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
     ? new Date(`${value}T12:00:00Z`)
     : new Date(value);
-  return date.toLocaleDateString("en-US", {
-    timeZone: ZONE,
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return written(DATE, date);
 }
 
 /** "Nov 2026", for a span like first and latest credit */
 export function formatMonth(value: string): string {
-  return new Date(`${value.slice(0, 10)}T12:00:00Z`).toLocaleDateString(
-    "en-US",
-    {
-      timeZone: ZONE,
-      month: "short",
-      year: "numeric",
-    },
-  );
+  return written(MONTH, new Date(`${value.slice(0, 10)}T12:00:00Z`));
 }
 
 /** "Nov 6, 2026, 8:00 AM" */

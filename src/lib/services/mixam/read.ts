@@ -19,7 +19,14 @@
     page, or coming back to a magazine, asks Mixam nothing.
 */
 
-import { catalogOf, PRODUCT_URL, type Catalog } from "./catalog";
+import { takeEarly } from "~/lib/early-requests";
+import {
+  catalogOf,
+  PRODUCT_ASK,
+  PRODUCT_URL,
+  TIMEOUT_MS,
+  type Catalog,
+} from "./catalog";
 import {
   OFFER_URL,
   offerBody,
@@ -34,7 +41,6 @@ const FEW = 3;
 const GAP_MS = 150;
 const TRIES = 3;
 const BACKOFF_MS = 1500;
-const TIMEOUT_MS = 15_000;
 const KEEP_MS = 60 * 60_000;
 
 /* ---- in turn --------------------------------------------------------- */
@@ -195,11 +201,14 @@ export function forgetKept() {
 
 /** what Mixam offers for a magazine; throws, in words, if it can't be read */
 export async function readCatalog(): Promise<Catalog> {
-  const response = await fetch(PRODUCT_URL, {
-    headers: { accept: "application/json" },
-    credentials: "omit",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  }).catch(() => {
+  /* the page may have sent it already: ~/lib/early */
+  const response = await (
+    takeEarly(PRODUCT_URL) ??
+    fetch(PRODUCT_URL, {
+      ...PRODUCT_ASK,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+  ).catch(() => {
     throw new Error("Mixam didn't answer");
   });
   if (!response.ok)

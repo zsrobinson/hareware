@@ -216,6 +216,16 @@ test("a filter's button says what it is set to, not only what it filters", async
   ).toBeTruthy();
 });
 
+test("a link whose range names no date still opens the page", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/articles?range=custom&from=2020-01-01&to=someday",
+  );
+  render(<ArticlesPage />);
+  expect(await screen.findByText(/Jan 1, 2020 to Invalid Date/)).toBeTruthy();
+});
+
 test("a section WordPress no longer has is still named by its filter, and can be taken off", async () => {
   window.history.replaceState(null, "", "/articles?sections=Rabbithole");
   const user = userEvent.setup();

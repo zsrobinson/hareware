@@ -38,7 +38,7 @@ import {
   post,
   summed,
 } from "./invented-archive";
-import { chartMatrix } from "./charts";
+import { chartMatrix } from "./chart-numbers";
 import { COMPARES } from "./compare";
 import { VIEWS } from "./views";
 

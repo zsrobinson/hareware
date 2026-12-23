@@ -24,12 +24,8 @@ import {
   tooNewText,
   unitOf,
 } from "./chart-slice";
-import {
-  noneCounted,
-  partialKeys,
-  ViewsUnavailable,
-  type Incomplete,
-} from "./charts";
+import { partialKeys, type Incomplete } from "./chart-plot";
+import { noneCounted, ViewsUnavailable } from "./charts";
 import { filtersFor } from "./compare";
 import { shortLabel } from "./dates";
 import { RowDetails, type OpenRow } from "./open-row";

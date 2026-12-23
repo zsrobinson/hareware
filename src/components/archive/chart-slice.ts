@@ -23,7 +23,7 @@ import {
   type Measure,
   type Member,
 } from "~/lib/credits/stats";
-import { rangeOf, toFilters, type FilterState } from "./filters";
+import { asCounted, rangeOf, toFilters, type FilterState } from "./filters";
 
 export type Slice = {
   category: string;
@@ -316,16 +316,16 @@ export function sliceFilters(
   state: FilterState,
   now = new Date(),
 ): SliceFilters {
-  let next: FilterState = { ...state };
+  /* as the view cut it: a rolling range from its first whole period */
+  const period = [config.by, config.split].find(isPeriod);
+  let next = asCounted(state, period, now);
   /* an intake is no filter: its people are named */
   let intake = false;
   /* periods since joining are the same periods only within one intake */
   let since = false;
   let oneIntake = false;
-  /* as the view cut it: a rolling range from its first whole period */
-  const range = rangeOf(state, now, [config.by, config.split].find(isPeriod));
   /* the dates the slice's periods leave of the range, once one has */
-  const dates = { cut: false, ...range };
+  const dates = { cut: false, ...rangeOf(next, now) };
   const later = (a: string, b?: string) => (b && b > a ? b : a);
   const earlier = (a: string, b?: string) => (b && b < a ? b : a);
   const narrow = (dimension: Dimension, keys: string[]) => {

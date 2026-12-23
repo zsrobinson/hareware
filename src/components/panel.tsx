@@ -191,7 +191,9 @@ export function SidePanel({
         <ChevronLeftIcon />
         {back}
       </Button>
-      <div className="flex min-h-8 items-center gap-2">
+      {/* or a title of several lines is drawn over what is around it, where
+          the panel is taller than the window */}
+      <div className="flex min-h-8 shrink-0 items-center gap-2">
         <h2
           ref={heading}
           tabIndex={-1}

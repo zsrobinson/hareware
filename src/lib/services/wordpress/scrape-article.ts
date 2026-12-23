@@ -70,6 +70,41 @@ const IMAGE_LABEL =
 
 type Credit = { el: Element; label: string; name: string };
 
+const asLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/**
+ * a paragraph, split in the document before each line of it that is a credit,
+ * as Shift+Enter leaves two in one. Any other break stays: a label may have
+ * its name on the next line, and names may run over one
+ */
+function splitCredits(paragraph: Element): Element[] {
+  const copy = paragraph.cloneNode(true) as Element;
+  for (const br of copy.querySelectorAll("br")) br.replaceWith("\u2028");
+  const lines = copy.textContent.split("\u2028").map(asLine);
+
+  const pieces = [paragraph];
+  [...paragraph.querySelectorAll("br")].forEach((br, i) => {
+    if (!CREDIT.test(lines[i + 1]!) || !lines.slice(0, i + 1).some(Boolean))
+      return;
+    /* everything after the break, in copies of whatever it was set in */
+    const top = pieces.at(-1)!;
+    let from: Element = br;
+    let rest: Element | undefined;
+    while (from !== top) {
+      const parent = from.parentElement!;
+      const half = parent.cloneNode(false) as Element;
+      if (rest) half.appendChild(rest);
+      while (from.nextSibling) half.appendChild(from.nextSibling);
+      rest = half;
+      from = parent;
+    }
+    br.remove();
+    top.insertAdjacentElement("afterend", rest!);
+    pieces.push(rest!);
+  });
+  return pieces;
+}
+
 /**
  * who the article and its image are credited to, and the paragraphs that say
  * so. They open or close the body, sometimes past a date line or behind one
@@ -80,8 +115,9 @@ type Credit = { el: Element; label: string; name: string };
 function readCredits(paragraphs: Element[]) {
   const credits = paragraphs
     .filter((_, i) => i < 2 || i >= paragraphs.length - 2)
+    .flatMap(splitCredits)
     .flatMap((el): Credit[] => {
-      const match = CREDIT.exec(textOf(el).replace(/\s+/g, " ").trim());
+      const match = CREDIT.exec(asLine(textOf(el)));
       return match ? [{ el, label: match[1]!, name: match[2]!.trim() }] : [];
     });
 

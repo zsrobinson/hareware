@@ -19,7 +19,12 @@ import {
   type ChartConfig,
 } from "./chart-config";
 import { isPeriod, type Period } from "~/lib/credits/stats";
-import { clearedState, type FilterState, type Searching } from "./filters";
+import {
+  clearedState,
+  sameChoice,
+  type FilterState,
+  type Searching,
+} from "./filters";
 import { readChoice, readSort, writeChoice, writeSort } from "./page-state";
 import {
   readPivot,
@@ -153,9 +158,6 @@ export const resetView = (state: ViewState, views: readonly View[]) =>
 const sameSort = (a: TableSort, b: TableSort) =>
   a.id === b.id && a.desc === b.desc;
 
-const same = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((x, i) => x === b[i]);
-
 const sameShape = (a: Shape, b: Shape) =>
   JSON.stringify(a) === JSON.stringify(b);
 
@@ -206,7 +208,7 @@ export function differences(
   const opening = openingState(saved, views);
   const from = openingOf(saved);
   const listDiffers = (key: "sections" | "roles" | "people") =>
-    !same(filters[key], from[key]);
+    !sameChoice(filters[key], from[key]);
   const table = state.shape.type === "table";
   const found: [Difference, boolean][] = [
     ["range", filters.preset !== from.preset || filters.preset === "custom"],
@@ -223,7 +225,7 @@ export function differences(
     ],
     [
       "hidden",
-      state.shape.type === "chart" && !same(state.hidden, opening.hidden),
+      state.shape.type === "chart" && !sameChoice(state.hidden, opening.hidden),
     ],
   ];
   return found.filter(([, differs]) => differs).map(([key]) => key);
@@ -412,13 +414,13 @@ export function writeView(
         params,
       );
     if (shape.type === "table") {
-      if (from.type !== "table" || !same(shape.columns, from.columns))
+      if (from.type !== "table" || shape.columns.join() !== from.columns.join())
         params.set("columns", shape.columns.join(","));
       const was = from.type === "table" ? from.only : undefined;
       if (shape.only !== was) params.set("only", shape.only ?? "");
     }
   }
-  if (same(state.hidden, opening.hidden)) params.delete("hide");
+  if (sameChoice(state.hidden, opening.hidden)) params.delete("hide");
   else params.set("hide", state.hidden.join(","));
   writeSort(sameSort(state.sort, opening.sort) ? [] : [state.sort], params);
   writeChoice(String(state.minimum), params, "min", String(opening.minimum));

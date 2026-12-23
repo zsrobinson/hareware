@@ -247,6 +247,41 @@ test("a row with no byline adds someone the article does not print", () => {
   );
 });
 
+test("a pen name whose spelling is corrected in WordPress is reported, naming who lost the credit", () => {
+  const sheet = read([
+    row({
+      postId: 1,
+      role: "writer",
+      byline: "Barron Fake",
+      realName: "Riley Real",
+    }),
+    /* said to be nobody else, so nobody loses by its going */
+    row({ postId: 1, byline: "Sam Sceond", realName: "Sam Sceond" }),
+  ]);
+  const problems = (byline: string) =>
+    build([post(1, [`Article by: ${byline}`, "Image Credits: B"])], sheet)
+      .articles[0]!.problems;
+
+  expect(problems("Barron  Fake and Sam Second")).toEqual([]);
+  expect(problems("Baron Fake and Sam Second")).toEqual([
+    {
+      kind: "pen-name-gone",
+      detail:
+        "“Barron Fake” counts as Riley Real, but no writing credit prints it",
+    },
+  ]);
+});
+
+test("a name in lower case is not counted, and is reported", () => {
+  const archive = build([
+    post(1, ["Article by: Ada Example and bell sample", "Image Credits: B"]),
+  ]);
+  expect(names(archive)).toEqual(["Ada Example"]);
+  expect(archive.articles[0]!.problems).toEqual([
+    { kind: "skipped", detail: "bell sample" },
+  ]);
+});
+
 test("a row for an article that does not exist is reported, not dropped", () => {
   const archive = build(
     [post(1, ["Article by: A", "Image Credits: B"])],
@@ -310,7 +345,12 @@ test("an article marked not a problem carries the note", () => {
 test("points at names one letter apart, and remembers different people", () => {
   const posts = [
     post(1, ["Article by: Cleo Dombrosky", "Image Credits: Cleo Dombroksy"]),
-    post(2, ["Article by: Cleo Dombrosky", "Image Credits: Ida Imager"]),
+    /* printed twice as its writer, which is one contribution */
+    post(2, [
+      "Article by: Cleo Dombrosky",
+      "Puzzle by: Cleo Dombrosky",
+      "Image Credits: Ida Imager",
+    ]),
   ];
 
   expect(similarNames(build(posts))).toEqual([

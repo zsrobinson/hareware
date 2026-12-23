@@ -107,6 +107,7 @@ export function useOpenRow(param: string, legacy?: string): OpenRow {
   }, [param, legacy]);
   /* whether this session pushed the entry we are on, which Back takes away */
   const onStep = useRef(false);
+  const [page] = useState(() => window.location.pathname);
 
   useEffect(() => {
     /* ClientRouter fetches and swaps in the page for a Back to an entry with
@@ -116,13 +117,16 @@ export function useOpenRow(param: string, legacy?: string): OpenRow {
        ours to follow */
     const traverse = (event: PopStateEvent) => {
       if (event.state !== null) return;
+      /* a Back to another page's entry, which the layout fetches: a key in
+         its address is not a row of this one */
+      if (window.location.pathname !== page) return;
       const key = read(param);
       onStep.current = key !== null;
       setOpen(key);
     };
     window.addEventListener("popstate", traverse);
     return () => window.removeEventListener("popstate", traverse);
-  }, [param]);
+  }, [param, page]);
 
   return {
     open,

@@ -315,6 +315,7 @@ function Articles({
       <DataTable
         columns={columns}
         data={rows}
+        chosenBy={filters}
         empty="No articles match these filters."
         csv="articles"
         sorting={sorting}

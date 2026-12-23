@@ -57,3 +57,25 @@ test("an article published after somebody looked at the page is still announced"
 
   expect(sent.join()).toContain("published-at-7-58");
 });
+
+/* clocks go forward at 2am on March 14, 2027, and back on November 1, 2026 */
+test.each([
+  [
+    "11:30pm the night before clocks go forward",
+    "2027-03-14T04:30:00Z",
+    "Sun, Mar 14",
+  ],
+  [
+    "11:30pm the night before they go back",
+    "2026-11-01T03:30:00Z",
+    "Sun, Nov 1",
+  ],
+  ["12:30am the day they go back", "2026-11-01T04:30:00Z", "Sun, Nov 1"],
+  ["just after 8am that day", "2026-11-01T13:01:00Z", "Mon, Nov 2"],
+  ["just before 8am", "2026-12-23T12:59:00Z", "Wed, Dec 23"],
+])("the next run seen at %s", async (_, now, day) => {
+  vi.stubGlobal("fetch", async () => Response.json([]));
+  vi.setSystemTime(new Date(now));
+
+  expect((await reminderView()).next.at).toBe(`${day}, 8:00 AM`);
+});

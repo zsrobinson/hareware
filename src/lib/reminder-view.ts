@@ -7,7 +7,7 @@ import { env } from "cloudflare:workers";
 import { REMINDER_HOUR, SOCIAL_CHANNEL_ID } from "~/lib/automations/config";
 import { channelLabel } from "~/lib/automations/registry";
 import { easternLabel, planSocialPing } from "~/lib/automations/social";
-import { easternInstant, easternNow } from "~/lib/eastern";
+import { dayAfter, easternInstant, easternNow } from "~/lib/eastern";
 import { faces } from "~/lib/faces";
 import { recent, type Row } from "~/lib/log";
 import { roleName } from "~/lib/services/discord/config";
@@ -33,15 +33,10 @@ export type ReminderView = {
 export async function reminderView(): Promise<ReminderView> {
   /* the next 8am, and what it would announce if nothing else published first */
   const now = new Date();
-  const today = easternNow(now);
-  const todayRun = easternInstant(today.date, REMINDER_HOUR);
+  const today = easternNow(now).date;
+  const todayRun = easternInstant(today, REMINDER_HOUR);
   const nextRun =
-    todayRun > now
-      ? todayRun
-      : easternInstant(
-          easternNow(new Date(now.getTime() + 24 * 3600_000)).date,
-          REMINDER_HOUR,
-        );
+    todayRun > now ? todayRun : easternInstant(dayAfter(today), REMINDER_HOUR);
 
   /* a log that cannot be read must not take the page down with it */
   const log = (async () => {

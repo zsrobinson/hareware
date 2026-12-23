@@ -82,20 +82,35 @@ const asRead = (text: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/* what a `<br>` is read as until its paragraph is whole: whitespace, and not
+   a newline, which markup may hold anywhere */
+const BREAK = "\u2028";
+/* a break with a credit after it, as Shift+Enter leaves between two. By its
+   shape, since the labels are not known yet; any other break is a space, as
+   between a label and its name, or two of the names */
+const BEFORE_CREDIT =
+  /\u2028(?=\s*(?:[^:.!?\u2028]{0,40}\b)?(?:by|credits?)\s*:)/i;
+
+/* a paragraph's text, a credit on a line of its own apart from what is above
+   it, and what is short enough to be a credit */
+const creditSized = (text: string) =>
+  text
+    .split(BEFORE_CREDIT)
+    .map(asRead)
+    .filter((line) => line && line.length <= MAX_CREDIT_LENGTH);
+
 /**
  * the text of each `<p>` short enough to be a credit, tags dropped and
- * whitespace collapsed
+ * whitespace collapsed; two credits in one `<p>`, a line each, are two
  */
 export function paragraphs(html: string): string[] {
-  return [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
-    .map((match) =>
-      asRead(
-        decodeEntities(
-          match[1]!.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""),
-        ),
+  return [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].flatMap((match) =>
+    creditSized(
+      decodeEntities(
+        match[1]!.replace(/<br\s*\/?>/gi, BREAK).replace(/<[^>]+>/g, ""),
       ),
-    )
-    .filter((text) => text && text.length <= MAX_CREDIT_LENGTH);
+    ),
+  );
 }
 
 /* the elements whose text is prose: the blocks the Word Counter counts, but
@@ -171,17 +186,14 @@ export function bodyProse(html: string): {
       if ((child as Element).matches(NOT_PROSE)) continue;
       const tag = (child as Element).tagName.toUpperCase();
       if (tag === "BR") {
-        run += " ";
+        run += BREAK;
         continue;
       }
       const block = BLOCK.test(tag);
       if (block) end();
       walk(child, prose || PROSE.has(tag));
       /* a paragraph holds no block, so its run is its text whole */
-      if (tag === "P") {
-        const text = asRead(run);
-        if (text && text.length <= MAX_CREDIT_LENGTH) paragraphs.push(text);
-      }
+      if (tag === "P") paragraphs.push(...creditSized(run));
       if (block) end();
     }
   };

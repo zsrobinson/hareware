@@ -99,6 +99,25 @@ test("a character nobody can see does not make a second person", () => {
   expect(bodyProse(html).paragraphs).toEqual(paragraphs(html));
 });
 
+test.each([
+  [
+    "Article by: Ada Example<br>Photos by: Bo Sample",
+    ["Article by: Ada Example", "Photos by: Bo Sample"],
+  ],
+  [
+    "<em>Article by:<br />\nAda Example<br />\nImage&nbsp;Credits:<br>Bo Sample</em>",
+    ["Article by: Ada Example", "Image Credits: Bo Sample"],
+  ],
+  [
+    "Article by: Ada Example,<br>Bo Sample<br>and Cy Placeholder",
+    ["Article by: Ada Example, Bo Sample and Cy Placeholder"],
+  ],
+])("a line break starts a credit only before one: %s", (html, expected) => {
+  const whole = `<p>${html}</p>`;
+  expect(paragraphs(whole)).toEqual(expected);
+  expect(bodyProse(whole).paragraphs).toEqual(expected);
+});
+
 test("a label typed with two spaces matches the line it was typed for", () => {
   const found = creditLines(paragraphs("<p>Comic  by: Ada Example</p>"), [
     { label: "Comic  by", role: "image" },

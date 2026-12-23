@@ -109,6 +109,30 @@ test("a paragraph with a colon in it is not a credit", () => {
   });
 });
 
+test("a paragraph that only opens or ends like a credit is not one", () => {
+  const text = [
+    `The study was paid for by: ${"a very long list of people ".repeat(8)}`,
+    "The bronze turtle everyone rubs before an exam was paid for by: alumni",
+  ].map((line) => line.trim());
+  expect(read(text.map((t) => `<p>${t}</p>`).join(""))).toEqual({
+    author: undefined,
+    imageCredits: undefined,
+    text,
+  });
+});
+
+test("the article's image credit is the last, and not a caption's", () => {
+  expect(
+    read(
+      `<p>Article by: Ada Example</p><p>Photo by: Dee Invented</p><p>Body.</p><p>Image Credits: Bo Sample</p><div class="wp-caption"><p class="wp-caption-text">Photo by: Cy Placeholder</p></div>`,
+    ),
+  ).toEqual({
+    author: "Ada Example",
+    imageCredits: "Bo Sample",
+    text: ["Photo by: Dee Invented", "Body.", "Photo by: Cy Placeholder"],
+  });
+});
+
 test("every label the archive knows is read as a credit, and some it does not", () => {
   for (const { label, role } of DEFAULT_LABELS)
     expect(read(`<p>${label}: Ada Example</p><p>Body.</p>`), label).toEqual({

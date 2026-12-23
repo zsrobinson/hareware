@@ -60,9 +60,11 @@ export function fromPost(post: WordPressPost) {
   "Article by: …", "Puzzle by: …", "Words by: …", "Image Credits: …": a short
   label ending in "by" or "credits", a colon, and whoever it names, if anyone.
   Every label in ~/lib/credits/labels has this shape; the board's own are in the
-  Sheet, which a public page cannot read, so the shape is what is matched
+  Sheet, which a public page cannot read, so the shape is what is matched.
+  What follows is short too: the longest published is 79 characters, and a
+  paragraph taken for a credit is lost from the article
 */
-const CREDIT = /^((?:[^:.!?]{0,40}\b)?(?:by|credits?))\s*:(.*)$/i;
+const CREDIT = /^((?:[^:.!?]{0,40}\b)?(?:by|credits?))\s*:(.{0,160})$/i;
 const IMAGE_LABEL =
   /\b(images?|photos?|pictures?|illustrations?|art|artwork|graphics?|thumbnail|cover|drawings?)\b/i;
 
@@ -72,7 +74,8 @@ type Credit = { el: Element; label: string; name: string };
  * who the article and its image are credited to, and the paragraphs that say
  * so. They open or close the body, sometimes past a date line or behind one
  * another, so only the two paragraphs at each end are looked at: a line of the
- * article's own shaped like a credit stays where it is
+ * article's own shaped like a credit stays where it is. A caption's credit is
+ * its picture's
  */
 function readCredits(paragraphs: Element[]) {
   const credits = paragraphs
@@ -109,8 +112,8 @@ function readEntryContent(document: Document) {
       el.replaceWith(el.textContent);
 
   const { byline, imageCredit } = readCredits(
-    [...document.querySelectorAll(".entry-content p")].filter((el) =>
-      el.textContent.trim(),
+    [...document.querySelectorAll(".entry-content p")].filter(
+      (el) => el.textContent.trim() && !el.closest("figure, .wp-caption"),
     ),
   );
 

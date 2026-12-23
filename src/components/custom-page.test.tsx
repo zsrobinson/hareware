@@ -55,3 +55,21 @@ test("a blank line that holds a space still parts two paragraphs", async () => {
     "Two.\nStill two.",
   ]);
 });
+
+test("a file that is not a picture is turned down", async () => {
+  /* jsdom draws nothing, so this stands in for the browser's own answer */
+  const decode = vi.fn(async () => {
+    throw new DOMException("cannot be decoded", "EncodingError");
+  });
+  Object.assign(HTMLImageElement.prototype, { decode });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  render(<CustomPage />);
+  await userEvent.upload(
+    document.querySelector<HTMLInputElement>("#image")!,
+    new File(["not a picture"], "a.png", { type: "image/png" }),
+  );
+  expect(
+    await screen.findByText("That file couldn't be read as an image."),
+  ).toBeTruthy();
+  expect(document.querySelector("form img")).toBeNull();
+});

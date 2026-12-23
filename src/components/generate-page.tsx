@@ -13,6 +13,10 @@ import { FitWidth } from "./fit-width";
 import { OptionsForm } from "./options-form";
 import { TitleSlide } from "./title-slide";
 
+/** one clear pixel */
+const BLANK =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 /*
   The form beside the slides it shapes. A phone (or any narrow column) puts the
   slides first, as a row to swipe, since they are what the form is for; a wide
@@ -38,6 +42,8 @@ export function GeneratePage({
   const [isOverflowing, setIsOverflowing] = useState(false);
   /* a render that fails would otherwise leave "Rendering" up for good */
   const [renderFailed, setRenderFailed] = useState(false);
+  /* the renderer leaves a picture it cannot fetch out, and says nothing */
+  const [pictureMissing, setPictureMissing] = useState(false);
 
   const titleSlideRef = useRef<HTMLDivElement>(null);
   const contentSlideRef = useRef<HTMLDivElement>(null);
@@ -71,17 +77,25 @@ export function GeneratePage({
 
         /* the slide's own size, not its size on screen: a phone shows it
            scaled down, and the saved image must not shrink with it */
+        let missing = false;
         const render = (node: HTMLElement) =>
           domToPng(node, {
             scale: 4,
             width: node.offsetWidth,
             height: node.offsetHeight,
+            fetch: {
+              placeholderImage: () => {
+                missing = true;
+                return BLANK;
+              },
+            },
           });
         const [titleURI, contentURI] = await Promise.all([
           render(titleNode),
           render(contentNode),
         ]);
         if (cancelled) return;
+        setPictureMissing(missing);
 
         // unmounting mid-render nulls these without setting `cancelled`
         if (titleSlideImgRef.current) titleSlideImgRef.current.src = titleURI;
@@ -146,6 +160,12 @@ export function GeneratePage({
             </Slide>
           </div>
 
+          {state.renderImages && pictureMissing && (
+            <p role="alert" className="text-destructive text-sm">
+              A picture didn't load, so it's missing from the slide. Reload the
+              page to try again.
+            </p>
+          )}
           <p className="text-muted-foreground text-sm">
             {state.renderImages ? (
               <>

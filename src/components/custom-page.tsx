@@ -15,8 +15,9 @@ import { Button, buttonVariants } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 
-function fileToBase64(file: File) {
-  return new Promise<string>((resolve, reject) => {
+/** the file as a data url, if it is a picture this browser can draw */
+async function readImage(file: File) {
+  const uri = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
     /* typed as possibly an ArrayBuffer, whose `toString()` is not an image */
@@ -26,6 +27,10 @@ function fileToBase64(file: File) {
         : reject(new Error("the file did not read as a data url"));
     reader.onerror = reject;
   });
+  const image = new Image();
+  image.src = uri;
+  await image.decode();
+  return uri;
 }
 
 export function CustomPage() {
@@ -130,7 +135,7 @@ export function CustomPage() {
                 onChange={(e) => {
                   setImageError(false);
                   if (e.target.files?.length !== 1) return;
-                  fileToBase64(e.target.files[0])
+                  readImage(e.target.files[0])
                     .then(setImageURI)
                     .catch((error: unknown) => {
                       console.error("could not read the image", error);

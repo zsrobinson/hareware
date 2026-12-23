@@ -66,7 +66,7 @@ export function fromPost(post: WordPressPost) {
 */
 const CREDIT = /^((?:[^:.!?]{0,40}\b)?(?:by|credits?))\s*:(.{0,160})$/i;
 const IMAGE_LABEL =
-  /\b(images?|photos?|pictures?|illustrations?|art|artwork|graphics?|thumbnail|cover|drawings?)\b/i;
+  /\b(images?|photo\w*|pictures?|illustrat\w*|art|artwork|graphics?|thumbnail|cover|drawings?)\b/i;
 
 type Credit = { el: Element; label: string; name: string };
 

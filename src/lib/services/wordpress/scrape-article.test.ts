@@ -143,6 +143,15 @@ test("every label the archive knows is read as a credit, and some it does not", 
   expect(read("<p>Words by: Ada Example</p><p>Body.</p>").author).toBe(
     "Ada Example",
   );
+  for (const label of [
+    "Photography by",
+    "Illustrated by",
+    "Photographer credit",
+  ])
+    expect(
+      read(`<p>Body.</p><p>${label}: Bo Sample</p>`).imageCredits,
+      label,
+    ).toBe("Bo Sample");
   expect(read("<p>Words and photos by: Ada Example</p>")).toEqual({
     author: "Ada Example",
     imageCredits: "Ada Example",

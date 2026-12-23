@@ -8,6 +8,7 @@ import { Input } from "~/components/ui/input";
 import { type Archive } from "~/lib/credits/archive";
 import { ROLE_NAMES, ROLES, type Label, type Role } from "~/lib/credits/labels";
 import { same } from "~/lib/credits/sheet";
+import { CannotEdit } from "./archive-shell";
 import { Choice } from "./choice";
 import { useRemovals } from "./removals";
 import { useEdit } from "./use-edit";
@@ -25,6 +26,7 @@ export function Labels({ archive }: { archive: Archive }) {
   const used = (label: string) =>
     archive.articles.filter((a) => a.credits.some((c) => same(c.label, label)))
       .length;
+  const canEdit = archive.sheet.status === "read";
   const fromDefaults =
     archive.sheet.status === "read" && !archive.sheet.customLabels;
   const change = (was: Label | null, now: Label | null, at?: number) => ({
@@ -52,15 +54,19 @@ export function Labels({ archive }: { archive: Archive }) {
 
   return (
     <Section id="labels" title="Credit labels">
-      <AddLabel
-        busy={save.isPending}
-        onAdd={(label, done) =>
-          save.mutate(
-            { edit: change(null, label), done: `Added “${label.label}:”` },
-            { onSuccess: done },
-          )
-        }
-      />
+      {canEdit ? (
+        <AddLabel
+          busy={save.isPending}
+          onAdd={(label, done) =>
+            save.mutate(
+              { edit: change(null, label), done: `Added “${label.label}:”` },
+              { onSuccess: done },
+            )
+          }
+        />
+      ) : (
+        <CannotEdit what="Labels" />
+      )}
       <ul className={LIST}>
         {removals.entries.map(({ key, item: label, removed }) =>
           removed ? (
@@ -71,6 +77,7 @@ export function Labels({ archive }: { archive: Archive }) {
               label={label}
               uses={used(label.label)}
               busy={save.isPending}
+              canEdit={canEdit}
               removeRef={removals.focusBack(key)}
               onSave={(next) =>
                 save.mutate({
@@ -93,6 +100,7 @@ function LabelRow({
   label,
   uses,
   busy,
+  canEdit,
   onSave,
   onRemove,
   removeRef,
@@ -100,6 +108,7 @@ function LabelRow({
   label: Label;
   uses: number;
   busy: boolean;
+  canEdit: boolean;
   onSave: (label: Label) => void;
   onRemove: () => void;
   removeRef: (element: HTMLElement | null) => void;
@@ -171,12 +180,14 @@ function LabelRow({
             : `${uses} ${uses === 1 ? "article" : "articles"}`}
         </span>
       </span>
-      <RowButtons
-        name={`${label.label}:`}
-        onEdit={() => setEditing(true)}
-        onRemove={onRemove}
-        removeRef={removeRef}
-      />
+      {canEdit && (
+        <RowButtons
+          name={`${label.label}:`}
+          onEdit={() => setEditing(true)}
+          onRemove={onRemove}
+          removeRef={removeRef}
+        />
+      )}
     </li>
   );
 }

@@ -26,7 +26,7 @@ import { ROLE_NAMES, ROLES, type Role } from "~/lib/credits/labels";
 import { contributionsOn, peopleOf } from "~/lib/credits/person";
 import { same } from "~/lib/credits/sheet";
 import { applyFilters, easternDate } from "~/lib/credits/stats";
-import { useShowsViews, useTrail } from "./archive-shell";
+import { CannotEdit, useShowsViews, useTrail } from "./archive-shell";
 import { ExplorerPage, type TableViewProps } from "./explorer";
 import { ViewHeading } from "./view-heading";
 import { formatDate } from "./dates";
@@ -393,7 +393,8 @@ export function ArticlePanel({
           </a>
         </div>
       </div>
-      {ROLES.map((role) => (
+      {archive.sheet.status !== "read" && <CannotEdit what="Who made this" />}
+      {(archive.sheet.status === "read" ? ROLES : []).map((role) => (
         <RoleEditor
           /* a save changes the contributors, which starts the form afresh */
           key={`${article.id}-${role}-${JSON.stringify(

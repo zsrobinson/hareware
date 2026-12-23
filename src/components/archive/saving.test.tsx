@@ -18,8 +18,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import { Toaster } from "~/components/ui/sonner";
 import type { Edit } from "~/lib/credits/edits";
 import type { Label } from "~/lib/credits/labels";
+import { queryClient } from "~/lib/query-client";
 import { gate } from "~/test/fake-google";
 import { ArticlesPage } from "./articles";
+import { ProblemsPage } from "./problems";
 import { SettingsPage } from "./settings";
 import { session, stubBoard } from "./stub-board";
 
@@ -292,6 +294,45 @@ test("a role's form takes no more names while it saves, as it starts afresh afte
 });
 
 /* ---- when something fails ------------------------------------------------- */
+
+test.each([
+  ["/settings", SettingsPage, /^(Add|Edit .*|Remove .*)$/, /^Labels can't be/],
+  [
+    "/articles?open=2",
+    ArticlesPage,
+    /Add someone not printed/,
+    /^Who made this can't be/,
+  ],
+  ["/problems", ProblemsPage, /^Ignore$/, /couldn't be read/],
+])(
+  "%s offers no edit while the Sheet could not be read",
+  async (path, Page, edits, says) => {
+    const board = await stubBoard({
+      posts: [
+        ...posts,
+        {
+          id: 3,
+          title: "Uncredited headline",
+          publishedAt: daysAgo(2),
+          paragraphs: ["No one is credited."],
+        },
+      ],
+      tabs: labels(["Article by", "writer"]),
+    });
+    open(path, Page);
+    expect(
+      (await screen.findAllByRole("button", { name: edits })).length,
+    ).toBeGreaterThan(0);
+    cleanup();
+    queryClient.clear();
+
+    board.google.hooks.before = (op) =>
+      op === "get" ? new Response("busy", { status: 503 }) : undefined;
+    open(path, Page);
+    await screen.findByText(says);
+    expect(screen.queryAllByRole("button", { name: edits })).toEqual([]);
+  },
+);
 
 test("a save whose answer was lost is not called unsaved, and the page shows it", async () => {
   const board = await stubBoard({ posts, tabs: names(ADA) });

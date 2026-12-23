@@ -66,6 +66,7 @@ function Problems({ archive, filters, refresh, filterNote }: ViewProps) {
   const similar = pairs.filter((pair) => !pair.ignored);
   const different = pairs.filter((pair) => pair.ignored);
 
+  const canEdit = archive.sheet.status === "read";
   const ignoring = useRemovals(open, (article) => String(article.id));
   const separating = useRemovals(similar, (pair) => pair.names.join("|"));
 
@@ -135,7 +136,7 @@ function Problems({ archive, filters, refresh, filterNote }: ViewProps) {
                   key={key}
                   article={item}
                   ignoreRef={ignoring.focusBack(key)}
-                  onIgnore={() => ignore(item)}
+                  onIgnore={canEdit ? () => ignore(item) : undefined}
                   onLeave={() => (away.current = true)}
                 />
               ),
@@ -164,7 +165,7 @@ function Problems({ archive, filters, refresh, filterNote }: ViewProps) {
                   key={key}
                   pair={item}
                   separateRef={separating.focusBack(key)}
-                  onSeparate={() => separate(item)}
+                  onSeparate={canEdit ? () => separate(item) : undefined}
                 />
               ),
             )}
@@ -260,7 +261,8 @@ function ArticleProblems({
   onLeave,
 }: {
   article: ArchiveArticle;
-  onIgnore: () => void;
+  /** absent while the Sheet, which holds it, cannot be read */
+  onIgnore?: () => void;
   ignoreRef: (element: HTMLElement | null) => void;
   onLeave: () => void;
 }) {
@@ -325,15 +327,17 @@ function ArticleProblems({
         >
           Edit in WordPress <ExternalLinkIcon />
         </a>
-        <Button
-          ref={ignoreRef}
-          variant="ghost"
-          className="text-muted-foreground"
-          onClick={onIgnore}
-          title="Hide this article's problems; it stays in every count"
-        >
-          Ignore
-        </Button>
+        {onIgnore && (
+          <Button
+            ref={ignoreRef}
+            variant="ghost"
+            className="text-muted-foreground"
+            onClick={onIgnore}
+            title="Hide this article's problems; it stays in every count"
+          >
+            Ignore
+          </Button>
+        )}
       </div>
     </li>
   );
@@ -345,7 +349,8 @@ function PairRow({
   separateRef,
 }: {
   pair: SimilarNames;
-  onSeparate: () => void;
+  /** as `onIgnore` */
+  onSeparate?: () => void;
   separateRef: (element: HTMLElement | null) => void;
 }) {
   const trail = useTrail();
@@ -371,14 +376,16 @@ function PairRow({
           </span>
         ))}
       </span>
-      <Button
-        ref={separateRef}
-        className="text-muted-foreground"
-        variant="ghost"
-        onClick={onSeparate}
-      >
-        Different people
-      </Button>
+      {onSeparate && (
+        <Button
+          ref={separateRef}
+          className="text-muted-foreground"
+          variant="ghost"
+          onClick={onSeparate}
+        >
+          Different people
+        </Button>
+      )}
     </li>
   );
 }

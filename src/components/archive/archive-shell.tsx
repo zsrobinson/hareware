@@ -524,6 +524,14 @@ function ViewsNotice({ archive }: { archive: Archive }) {
   );
 }
 
+/** in place of what edits the Sheet, while it could not be read: an edit made
+    from what the page shows then would be made from nothing */
+export const CannotEdit = ({ what }: { what: string }) => (
+  <p className="text-muted-foreground text-sm">
+    {what} can't be changed until the Sheet can be read.
+  </p>
+);
+
 function SheetNotice({ archive }: { archive: Archive }) {
   const { sheet } = archive;
   const message =

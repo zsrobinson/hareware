@@ -32,7 +32,7 @@ import {
   type Named,
 } from "~/lib/credits/sheet";
 import { SHEET_KEY } from "./archive-data";
-import { useTrail } from "./archive-shell";
+import { CannotEdit, useTrail } from "./archive-shell";
 import { articleHref } from "./open-row";
 import { useRemovals } from "./removals";
 import { useEdit } from "./use-edit";
@@ -55,6 +55,7 @@ export function PenNames({
 }) {
   const trail = useTrail();
   const queryClient = useQueryClient();
+  const canEdit = archive.sheet.status === "read";
   const [pasting, setPasting] = useState(false);
   /* where focus goes once a pasted list is saved and its box has gone */
   const pasteButton = useRef<HTMLButtonElement>(null);
@@ -113,6 +114,7 @@ export function PenNames({
             type="button"
             variant="outline"
             aria-expanded={pasting}
+            disabled={!canEdit && !pasting}
             onClick={() => setPasting((on) => !on)}
           >
             <ClipboardPasteIcon /> Paste rows
@@ -134,6 +136,7 @@ export function PenNames({
       {pasting && (
         <PasteRows
           archive={archive}
+          canEdit={canEdit}
           onSaved={() => {
             setPasting(false);
             pasteButton.current?.focus();
@@ -141,7 +144,9 @@ export function PenNames({
         />
       )}
 
-      {removals.entries.length === 0 ? (
+      {!canEdit ? (
+        <CannotEdit what="Pen names" />
+      ) : removals.entries.length === 0 ? (
         <p className="text-muted-foreground rounded-lg border px-4 py-6 text-center text-sm">
           None yet.
         </p>
@@ -276,9 +281,11 @@ function wantedBy(rows: Row[], archive: Archive): Wanted[] {
 /** rows copied from a spreadsheet, checked against the articles before saving */
 function PasteRows({
   archive,
+  canEdit,
   onSaved,
 }: {
   archive: Archive;
+  canEdit: boolean;
   onSaved: () => void;
 }) {
   const save = useEdit();
@@ -342,7 +349,7 @@ function PasteRows({
       <FieldActions>
         <Button
           variant="outline"
-          disabled={rows === 0 || save.isPending}
+          disabled={rows === 0 || !canEdit || save.isPending}
           onClick={() => {
             const changes = creditChanges(archive.overrides, wanted);
             save.mutate(

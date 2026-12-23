@@ -158,29 +158,30 @@ export async function completeDiscordSignIn(
   const returnedState = requestUrl.searchParams.get("state");
   const code = requestUrl.searchParams.get("code");
 
-  if (
-    !storedState ||
-    !returnedState ||
-    storedState.state !== returnedState ||
-    storedState.expiresAt < Date.now()
-  ) {
-    return redirect("/sign-in?error=invalid_state", [clearOAuthStateCookie()]);
-  }
+  /* not this attempt's: a sign-in begun later in another tab replaced the
+     cookie, and still needs it */
+  if (!storedState || storedState.state !== returnedState)
+    return redirect("/sign-in?error=invalid_state");
+
+  /* back to the sign-in page, which offers another try at the same page */
+  const failed = (error: string) =>
+    redirect(
+      `/sign-in?${new URLSearchParams({ error, returnTo: storedState.returnTo })}`,
+      [clearOAuthStateCookie()],
+    );
+
+  if (storedState.expiresAt < Date.now()) return failed("invalid_state");
 
   const providerError = requestUrl.searchParams.get("error");
 
-  if (providerError === "access_denied") {
-    return redirect("/sign-in?error=cancelled", [clearOAuthStateCookie()]);
-  }
+  if (providerError === "access_denied") return failed("cancelled");
 
   if (providerError) {
     console.error("Discord OAuth authorization failed", providerError);
-    return redirect("/sign-in?error=discord", [clearOAuthStateCookie()]);
+    return failed("discord");
   }
 
-  if (!code) {
-    return redirect("/sign-in?error=invalid_state", [clearOAuthStateCookie()]);
-  }
+  if (!code) return failed("invalid_state");
 
   const redirectUri = new URL(
     "/auth/discord/callback",
@@ -204,7 +205,7 @@ export async function completeDiscordSignIn(
     ]);
   } catch (error) {
     console.error("Discord OAuth callback failed", error);
-    return redirect("/sign-in?error=discord", [clearOAuthStateCookie()]);
+    return failed("discord");
   }
 }
 

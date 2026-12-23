@@ -9,7 +9,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { Edit } from "~/lib/credits/edits";
 import type { SheetPayload } from "~/lib/credits/load";
-import { failureOf, Refused } from "~/lib/gated";
+import { fetchWithin } from "~/lib/fetch-within";
+import { failureOf, GATED_LIMIT_MS, Refused } from "~/lib/gated";
 import { readSheetPayload, SHEET_KEY } from "./archive-data";
 
 /** someone else changed the same thing first, so nothing was written */
@@ -20,11 +21,15 @@ export class Unconfirmed extends Error {}
 
 /** what /api/sheet answered; throws what it, or the network, said instead */
 export async function post(edit: Edit): Promise<{ updatedAt?: unknown }> {
-  const response = await fetch("/api/sheet", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(edit),
-  }).catch((error: unknown) => {
+  const response = await fetchWithin(
+    "/api/sheet",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(edit),
+    },
+    { limit: GATED_LIMIT_MS },
+  ).catch((error: unknown) => {
     throw new Unconfirmed(
       error instanceof Error ? error.message : String(error),
     );
@@ -44,10 +49,16 @@ export async function post(edit: Edit): Promise<{ updatedAt?: unknown }> {
 }
 
 /* one change at a time from this window, whatever kind it is: two at once
-   would each read the tab before the other wrote it */
+   would each read the tab before the other wrote it. The page already shows
+   those still waiting as made, so closing it before they are sent asks first */
 let last: Promise<unknown> = Promise.resolve();
+let unsent = 0;
+const askFirst = (event: BeforeUnloadEvent) => event.preventDefault();
 export function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  const next = last.then(work);
+  if (unsent++ === 0) window.addEventListener("beforeunload", askFirst);
+  const next = last.then(work).finally(() => {
+    if (--unsent === 0) window.removeEventListener("beforeunload", askFirst);
+  });
   last = next.catch(() => {});
   return next;
 }

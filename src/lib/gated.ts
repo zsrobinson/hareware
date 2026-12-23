@@ -8,6 +8,11 @@
 import type { RefusalBody } from "~/lib/admin-api";
 import { DENIALS } from "~/lib/denial";
 import { takeEarly } from "~/lib/early-requests";
+import { fetchWithin } from "~/lib/fetch-within";
+
+/** how long a page waits for a gated API, which may itself ask Discord and then
+    Google, each given 15 seconds */
+export const GATED_LIMIT_MS = 30_000;
 
 /** a gated API's refusal, carried as an error so a query can hold it */
 export class Refused extends Error {
@@ -40,7 +45,8 @@ export async function failureOf(response: Response): Promise<Error> {
  */
 export async function fetchGated<T>(url: string): Promise<T> {
   /* the page may have sent it already: ~/lib/early */
-  const response = await (takeEarly(url) ?? fetch(url, { cache: "no-store" }));
+  const response = await (takeEarly(url) ??
+    fetchWithin(url, { cache: "no-store" }, { limit: GATED_LIMIT_MS }));
   if (response.status === 204) return null as T;
   if (response.ok) return (await response.json()) as T;
   throw await failureOf(response);

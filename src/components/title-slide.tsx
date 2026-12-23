@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { useLayoutState } from "~/lib/layout-state";
 
-/* the range the slider offers, which is what we search within */
+/* the sizes the first fit chooses from; the slider goes higher */
 const MIN_AUTO_TITLE_SIZE = 16;
 const MAX_AUTO_TITLE_SIZE = 36;
 

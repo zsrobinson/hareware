@@ -35,7 +35,7 @@ function toSingle(value: number | readonly number[]) {
   return typeof value === "number" ? value : value[0];
 }
 
-/* what the closed selects show, matching their menus */
+/* `custom` is what other colors are called; it cannot be chosen */
 const PRESETS = [
   { value: "maroon", label: "Maroon" },
   { value: "pink", label: "Pink" },
@@ -87,13 +87,15 @@ export function OptionsForm({
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="maroon">Maroon</SelectItem>
-                <SelectItem value="pink">Pink</SelectItem>
-                <SelectItem value="pinkOld">Pink (old)</SelectItem>
-                <SelectItem value="white">White</SelectItem>
-                <SelectItem value="custom" disabled>
-                  Custom
-                </SelectItem>
+                {PRESETS.map(({ value, label }) => (
+                  <SelectItem
+                    key={value}
+                    value={value}
+                    disabled={value === "custom"}
+                  >
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectGroup>
             </SelectContent>
           </Select>
@@ -136,10 +138,11 @@ export function OptionsForm({
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="1/1">1:1</SelectItem>
-                <SelectItem value="4/5">4:5</SelectItem>
-                <SelectItem value="3/4">3:4</SelectItem>
-                <SelectItem value="9/16">9:16</SelectItem>
+                {RATIOS.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectGroup>
             </SelectContent>
           </Select>

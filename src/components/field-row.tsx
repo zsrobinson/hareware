@@ -27,14 +27,8 @@ const COLUMNS: Record<Width, { plain: string; action: string }> = {
 };
 
 /** a stack of rows with one rhythm */
-export function FieldRows({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return <div className={cn("flex flex-col gap-3", className)}>{children}</div>;
+export function FieldRows({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-3">{children}</div>;
 }
 
 export function FieldRow({
@@ -145,22 +139,9 @@ export function FieldNote({
 }
 
 /** a row of buttons that starts at the controls' edge (Count words, Add) */
-export function FieldActions({
-  children,
-  width = "page",
-}: {
-  children: ReactNode;
-  width?: Width;
-}) {
+export function FieldActions({ children }: { children: ReactNode }) {
   return (
-    <div
-      className={cn(
-        "flex flex-wrap items-center gap-2",
-        width === "page"
-          ? "sm:pl-[calc(1rem+8rem+1.5rem)]"
-          : "sm:pl-[calc(1rem+5.5rem+1.5rem)]",
-      )}
-    >
+    <div className="flex flex-wrap items-center gap-2 sm:pl-[calc(1rem+8rem+1.5rem)]">
       {children}
     </div>
   );

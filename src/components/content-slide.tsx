@@ -13,14 +13,9 @@ export function ContentSlide({
   const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    /* an article's paragraphs arrive inside astro's slot element, which react
-       cannot see; a custom post's are this slide's own children */
-    const slot = body.current?.querySelector("astro-slot");
-    const children = [
-      ...((slot ?? body.current)?.children ?? []),
-    ] as HTMLElement[];
+    const children = [...(body.current?.children ?? [])] as HTMLElement[];
 
-    // the shift counter has no ceiling, so this can index past the end
+    // a custom post can lose paragraphs after the start has moved past them
     const shift = Math.min(state.paragraphShift, children.length);
 
     for (let i = 0; i < shift; i++) {
@@ -38,7 +33,6 @@ export function ContentSlide({
         backgroundColor: state.bgColor,
         aspectRatio: state.ratio,
       }}
-      id="content-slide"
       ref={ref}
     >
       <div

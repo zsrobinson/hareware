@@ -23,7 +23,7 @@ import { fetchGated } from "~/lib/gated";
 /* WordPress changes when someone publishes, a few times a day */
 const ARTICLES_FRESH_MS = 5 * 60_000;
 
-/** the recent list on Instagram Posts, one page of it */
+/** the recent list a tool opens on, one page of it */
 export const recentQuery = (page: number) =>
   queryOptions({
     queryKey: ["recent", page],

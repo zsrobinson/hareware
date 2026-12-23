@@ -82,11 +82,12 @@ function numberColumns(plot: Plot): NumberColumn[] {
 }
 
 /**
- * The numbers table as rows of text, for a CSV that stands on its own: a
+ * The numbers table as rows of cells, for a CSV that stands on its own: a
  * per-article chart's headers say so, a count none of whose views could be
  * read is blank, never 0, and a column of views some of whose articles have
  * none read has their counts beside it, so a partial sum or average reads
- * as one
+ * as one. A chart of shares has each beside its count, to one decimal as a
+ * pivot's are
  */
 function numbersMatrix(plot: Plot): {
   header: string[];
@@ -121,6 +122,15 @@ function numbersMatrix(plot: Plot): {
       cells.push(
         (category) => read(category).counted,
         (category) => read(category).missing,
+      );
+    }
+    const { share } = column;
+    if (share) {
+      header.push(plot.all.length > 1 ? `${column.label}: share` : "Share");
+      cells.push((category) =>
+        plot.unread(category, column.series)
+          ? ""
+          : `${share(category).toFixed(1)}%`,
       );
     }
   }

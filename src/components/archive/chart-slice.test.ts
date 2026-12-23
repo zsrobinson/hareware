@@ -812,6 +812,45 @@ test("a CSV of views per article says so, with the articles each counted beside 
   ).toEqual(["Section", "Words per article"]);
 });
 
+test("a CSV of shares has each beside its count, as the table does", () => {
+  const matrix = (config: ChartConfig) =>
+    chartMatrix(groupOf(config, archive, NO_FILTERS, archive), config);
+  const shares = settle({
+    ...chartOf("sections"),
+    count: "contributions",
+    values: "share",
+  });
+  const whole = matrix(shares);
+  expect(whole.header).toEqual(["Section", "Contributions", "Share"]);
+  expect(whole.body.find(([label]) => label === "News")).toEqual([
+    "News",
+    10,
+    "47.6%",
+  ]);
+
+  const split = matrix(settle({ ...shares, split: "role" }));
+  expect(split.header).toEqual([
+    "Section",
+    "Writing",
+    "Writing: share",
+    "Image",
+    "Image: share",
+    "Other",
+    "Other: share",
+    "Total",
+  ]);
+  expect(split.body.find(([label]) => label === "News")).toEqual([
+    "News",
+    5,
+    "50.0%",
+    4,
+    "40.0%",
+    1,
+    "10.0%",
+    10,
+  ]);
+});
+
 test("a CSV has two ranges' difference as a number", () => {
   const config = settle({
     ...chartOf("sections"),

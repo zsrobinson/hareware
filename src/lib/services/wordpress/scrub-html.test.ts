@@ -123,3 +123,16 @@ test("checks every candidate in a srcset, not just the first", () => {
     clean(`<img srcset="/a.png 1x, javascript:alert(1) 2x">`),
   ).not.toContain("javascript:");
 });
+
+test("keeps how a list is numbered, and no other style", () => {
+  const list = `<ol start="3" reversed style="list-style-type:upper-alpha"><li>x</li></ol>`;
+  expect(clean(list)).toBe(list);
+  for (const style of [
+    "position:fixed",
+    "list-style-type:url(//evil.example/x)",
+    "list-style-type:disc;position:fixed",
+  ])
+    expect(clean(`<ol style="${style}"><li>x</li></ol>`)).not.toContain(
+      "style",
+    );
+});

@@ -7,7 +7,7 @@
 */
 
 import { scrub, scrubFragment } from "./scrub-html";
-import { parseDocument } from "./parse-document";
+import { parseDocument, textOf } from "./parse-document";
 import { toArticleSlug } from "./article-url";
 import { articlesUrl, articleUrl, latestUrl } from "./urls";
 import { jsonOf, readWordPress } from "./request";
@@ -56,12 +56,48 @@ export function fromPost(post: WordPressPost) {
   };
 }
 
-/** wordpress labels the image credits this way whether or not it names anyone */
-function hasCreditsLabel(el: Element): boolean {
-  return (
-    el.querySelector("em")?.textContent?.includes("Image Credits:") ?? false
-  );
+/*
+  "Article by: …", "Puzzle by: …", "Words by: …", "Image Credits: …": a short
+  label ending in "by" or "credits", a colon, and whoever it names, if anyone.
+  Every label in ~/lib/credits/labels has this shape; the board's own are in the
+  Sheet, which a public page cannot read, so the shape is what is matched.
+  What follows is short too: the longest published is 79 characters, and a
+  paragraph taken for a credit is lost from the article
+*/
+const CREDIT = /^((?:[^:.!?]{0,40}\b)?(?:by|credits?))\s*:(.{0,160})$/i;
+const IMAGE_LABEL =
+  /\b(images?|photo\w*|pictures?|illustrat\w*|art|artwork|graphics?|thumbnail|cover|drawings?)\b/i;
+
+type Credit = { el: Element; label: string; name: string };
+
+/**
+ * who the article and its image are credited to, and the paragraphs that say
+ * so. They open or close the body, sometimes past a date line or behind one
+ * another, so only the two paragraphs at each end are looked at: a line of the
+ * article's own shaped like a credit stays where it is. A caption's credit is
+ * its picture's
+ */
+function readCredits(paragraphs: Element[]) {
+  const credits = paragraphs
+    .filter((_, i) => i < 2 || i >= paragraphs.length - 2)
+    .flatMap((el): Credit[] => {
+      const match = CREDIT.exec(textOf(el).replace(/\s+/g, " ").trim());
+      return match ? [{ el, label: match[1]!, name: match[2]!.trim() }] : [];
+    });
+
+  return {
+    /* "Words and photos by:" at the top is the byline too */
+    byline:
+      credits.find(({ label }) => !IMAGE_LABEL.test(label)) ??
+      credits.find(
+        ({ el, label }) => el === paragraphs[0] && /\band\b|&/i.test(label),
+      ),
+    imageCredit: credits.findLast(({ label }) => IMAGE_LABEL.test(label)),
+  };
 }
+
+/* what an article's text is set in; one inside another is part of it */
+const BLOCKS = "p, h1, h2, h3, h4, h5, h6, ol, ul, dl, pre, table";
 
 /** the pieces that live inside .entry-content */
 function readEntryContent(document: Document) {
@@ -69,49 +105,55 @@ function readEntryContent(document: Document) {
   // nodes), which makes getTaggedText emit redundant typeface tags
   document.querySelector(".entry-content")?.normalize();
 
-  document
-    .querySelector(".entry-content")
-    ?.querySelectorAll("*")
-    .forEach((el) => {
-      // remove all empty elements inside of the posts
-      if (el.innerHTML.trim() === "" && el.tagName !== "BR") {
-        el.remove();
-      }
-    });
+  /* empty elements go, leaving any space they held: an italic space still
+     separates two words. An empty cell stays, or its row would shift */
+  for (const el of document.querySelectorAll(".entry-content *"))
+    if (el.innerHTML.trim() === "" && !el.matches("br, td, th"))
+      el.replaceWith(el.textContent);
 
-  const bylineEl = document.querySelector(".entry-content p:first-of-type");
-  const creditsEl = document.querySelector(".entry-content p:last-of-type");
-
-  const author = bylineEl?.textContent?.trim().split(": ")[1];
-  const imageCredits = creditsEl
-    ?.querySelector("em")
-    ?.innerHTML.trim()
-    .split(": ")[1];
-
-  const elements = [
-    ...document.querySelectorAll(
-      ".entry-content p, .entry-content h2, .entry-content h3, .entry-content ol, .entry-content ul",
+  const { byline, imageCredit } = readCredits(
+    [...document.querySelectorAll(".entry-content p")].filter(
+      (el) => el.textContent.trim() && !el.closest("figure, .wp-caption"),
     ),
-  ].filter((el) => el.innerHTML !== "");
-
-  /* the byline and the image credits sit in the body as ordinary paragraphs,
-     so the pass that reads them out is the one that takes them off. leaving
-     them in left every caller to re-derive the same trim, and they did — three
-     different ways, one of which missed the credits entirely.
-
-     the two are identified differently because the archive writes them
-     differently. bylines carry no consistent label ("Article by:", "Article
-     By:", "Puzzle by:", "Activity by:", "Credits:"), so the opening paragraph
-     counts as the byline whenever a name could be read off it at all. image
-     credits are labelled the same way every time, and matching the label
-     rather than the parsed name also catches the ones that credit nobody */
-  const body = elements.filter(
-    (el) =>
-      !(el === bylineEl && author !== undefined) &&
-      !(el === creditsEl && hasCreditsLabel(el)),
   );
 
-  return { author, imageCredits, body };
+  const elements = [
+    ...document.querySelectorAll(`.entry-content :is(${BLOCKS}, blockquote)`),
+  ].filter(
+    (el) =>
+      el.innerHTML.trim() !== "" &&
+      !el.parentElement?.closest(BLOCKS) &&
+      /* a quote is its paragraphs, unless its text is in none */
+      !(el.matches("blockquote") && el.querySelector(BLOCKS)),
+  );
+
+  /* the credits sit in the body as ordinary paragraphs, so the pass that reads
+     them out is the one that takes them off, whether or not they name anyone */
+  const body = elements.filter(
+    (el) => el !== byline?.el && el !== imageCredit?.el,
+  );
+
+  /* text in none of them, by what holds it: a caption, a quote's source. The
+     date WordPress prints above an article is not the article's */
+  const leftOut = new Set(
+    [...document.querySelectorAll(".entry-content, .entry-content *")]
+      .filter(
+        (el) =>
+          !elements.some((block) => block.contains(el)) &&
+          !el.closest("time") &&
+          [...el.childNodes].some(
+            (node) => node.nodeName === "#text" && node.nodeValue?.trim(),
+          ),
+      )
+      .map((el) => el.tagName.toLowerCase()),
+  );
+
+  return {
+    author: byline?.name || undefined,
+    imageCredits: imageCredit?.name || undefined,
+    body,
+    leftOut: [...leftOut],
+  };
 }
 
 /**

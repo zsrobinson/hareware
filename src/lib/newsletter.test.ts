@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { newsletterHtml } from "./newsletter";
+import { newsletterHtml, newsletterText } from "./newsletter";
 
 const article = {
   title: "Testudo <em>wins</em>",
@@ -37,4 +37,31 @@ test("leaves out a credit the article does not print", () => {
   });
   expect(html).not.toContain("Article by");
   expect(html).not.toContain("Image by");
+});
+
+test("the plain copy keeps each line apart", () => {
+  expect(
+    newsletterText(
+      newsletterHtml({
+        meeting: "Thursday",
+        note: "One\ntwo\n\nThree",
+        articles: [article, { ...article, title: "Another" }],
+      }),
+    ),
+  ).toBe(
+    `Hey everyone,
+Our next general body meeting will be Thursday.
+One
+two
+Three
+
+Latest articles
+
+Testudo wins
+Article by Riley Real
+Image by Cleo Drawer
+Another
+Article by Riley Real
+Image by Cleo Drawer`,
+  );
 });

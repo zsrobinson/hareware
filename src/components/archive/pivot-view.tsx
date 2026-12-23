@@ -10,8 +10,8 @@ import {
 import { ACTION_LABEL, CopyTextButton } from "~/components/copy-button";
 import { Button } from "~/components/ui/button";
 import { amountOf, applyFilters, isPeriod } from "~/lib/credits/stats";
-import { toCsv, toTsv } from "~/lib/csv";
-import { saveFile } from "~/lib/save-file";
+import { toTsv } from "~/lib/csv";
+import { saveCsv } from "~/lib/save-file";
 import { cn } from "~/lib/utils";
 import { useShowsViews, type ViewProps } from "./archive-shell";
 import { COUNTS } from "./chart-config";
@@ -116,14 +116,7 @@ export function PivotView({
   const title = pivotTitle(pivot);
   const download = () => {
     const [header, ...body] = pivotMatrix(pivot);
-    saveFile(
-      /* the BOM makes excel read utf-8 */
-      new Blob(["﻿", toCsv(header!, body)], {
-        type: "text/csv;charset=utf-8",
-      }),
-      `pivot-${new Date().toISOString().slice(0, 10)}.csv`,
-      "text/csv",
-    );
+    saveCsv("pivot", header, body);
   };
 
   return (

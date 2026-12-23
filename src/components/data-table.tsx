@@ -15,7 +15,7 @@ import {
   type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { saveFile } from "~/lib/save-file";
+import { saveCsv } from "~/lib/save-file";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ACTION_LABEL, CopyTextButton } from "~/components/copy-button";
-import { toCsv, toTsv } from "~/lib/csv";
+import { toTsv } from "~/lib/csv";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 import {
@@ -277,19 +277,6 @@ export function DataTable<T>({
     return { headers, body };
   }
 
-  function exportCsv() {
-    const { headers, body } = exportMatrix();
-    const day = new Date().toISOString().slice(0, 10);
-    saveFile(
-      /* the BOM makes excel read utf-8 */
-      new Blob(["﻿", toCsv(headers, body)], {
-        type: "text/csv;charset=utf-8",
-      }),
-      `${csv}-${day}.csv`,
-      "text/csv",
-    );
-  }
-
   const shownRows = table.getFilteredRowModel().rows.length;
 
   const own: TableControls = {
@@ -342,7 +329,10 @@ export function DataTable<T>({
           variant="outline"
           className="bg-background"
           title="Download CSV"
-          onClick={exportCsv}
+          onClick={() => {
+            const { headers, body } = exportMatrix();
+            saveCsv(csv, headers, body);
+          }}
           disabled={shownRows === 0}
         >
           <DownloadIcon />

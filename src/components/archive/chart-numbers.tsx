@@ -16,8 +16,7 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { amountOf, type Grouped } from "~/lib/credits/stats";
-import { toCsv } from "~/lib/csv";
-import { saveFile } from "~/lib/save-file";
+import { saveCsv } from "~/lib/save-file";
 import { cn } from "~/lib/utils";
 import { GROUPINGS, type ChartConfig } from "./chart-config";
 import { percentText, sliceKey, type Slice } from "./chart-slice";
@@ -179,16 +178,8 @@ export function NumbersTable({
   const by = GROUPINGS.find((g) => g.id === config.by)!.label;
 
   function download() {
-    const day = new Date().toISOString().slice(0, 10);
     const { header, body } = numbersMatrix(plot);
-    saveFile(
-      /* the BOM makes excel read utf-8 */
-      new Blob(["\uFEFF", toCsv(header, body)], {
-        type: "text/csv;charset=utf-8",
-      }),
-      `chart-${day}.csv`,
-      "text/csv",
-    );
+    saveCsv("chart", header, body);
   }
   /* one bordered box: its top row opens it, and the table is inside */
   return (

@@ -18,6 +18,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   workers: 2,
+  /* a security fix must not wait on one slow moment. A test that passes only
+     the second time is reported as flaky, not as passed */
+  retries: process.env.CI ? 1 : 0,
   timeout: 20_000,
   use: {
     baseURL: ORIGIN,

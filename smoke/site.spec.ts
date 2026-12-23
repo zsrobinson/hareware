@@ -75,6 +75,20 @@ test("Instagram Posts makes images of an article's slides", async ({
   expect(saved).toEqual({ width: 4 * 384, photo: true });
 });
 
+/* a read that fails is asked again before the page says so, which is after
+   "loads without an error" has looked: these look for what was read */
+test("the newsletter lists the latest articles", async ({ page }) => {
+  await page.goto("/email");
+  await expect(
+    page.frameLocator("iframe").getByText("Invented Squirrel Elected").first(),
+  ).toBeVisible();
+});
+
+test("Print Pricing shows Mixam's price", async ({ page }) => {
+  await page.goto("/print");
+  await expect(page.getByText("$1,234.00").first()).toBeVisible();
+});
+
 test("a board page refuses someone signed out", async ({ page }) => {
   await page.goto("/articles");
   await expect(

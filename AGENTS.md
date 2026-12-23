@@ -119,12 +119,13 @@ would work under `astro dev` and be the 404 page once deployed.
 ## Working here
 
 `main` is protected: every change goes through a pull request, and both `Verify`
-(types, lint, tests, formatting) and `Workers Builds` must pass.
+(types, lint, tests, formatting, and the built site in a browser) and
+`Workers Builds` must pass.
 
 Run what CI runs before pushing — `npx astro check`, `npm run lint`, `npm test`,
-`npm run format:check`. If the type checker starts claiming `D1Database` or
-`cloudflare:workers` do not exist, run `npm run types`: the generated
-declarations are gitignored and a branch switch can leave them absent.
+`npm run format:check`, `npm run smoke`. If the type checker starts claiming
+`D1Database` or `cloudflare:workers` do not exist, run `npm run types`: the
+generated declarations are gitignored and a branch switch can leave them absent.
 
 **A stale copy is worse than a missing one**, because it fails the other way:
 `astro check` passes locally against weaker types and CI fails on the same

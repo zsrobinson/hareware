@@ -336,7 +336,9 @@ function PaperType({
   );
 }
 
-/* typed freely, taken when it is a number Mixam prints */
+/* typed freely, taken when it is a number Mixam prints, and as the most it
+   prints when it is more: else 200000 would be priced as the 20000 passed on
+   the way there */
 function Quantity({
   value,
   min,
@@ -352,8 +354,8 @@ function Quantity({
      which a click on the curve also sets */
   const [draft, setDraft] = useState<string | null>(null);
   const take = (raw: string) => {
-    const n = Number(raw);
-    if (Number.isInteger(n) && n >= min && n <= max && n !== value) onChange(n);
+    const n = Math.min(Number(raw), max);
+    if (Number.isInteger(n) && n >= min && n !== value) onChange(n);
   };
   return (
     <Input

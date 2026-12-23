@@ -4,6 +4,8 @@
   RS256 through WebCrypto, so this needs no Google library.
 */
 
+import { fetchWithin } from "~/lib/fetch-within";
+
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 const API = "https://sheets.googleapis.com/v4/spreadsheets";
@@ -61,8 +63,11 @@ export class Sheets {
 
   private found(titles: string[], body: unknown): Map<string, Rows> {
     const ranges = (body as { valueRanges?: { values?: Rows }[] }).valueRanges;
+    /* read as empty tabs, the next save would write that emptiness back */
+    if (ranges?.length !== titles.length)
+      throw new Error("google sheets answered without the tabs asked for");
     return new Map(
-      titles.map((title, index) => [title, ranges?.[index]?.values ?? []]),
+      titles.map((title, index) => [title, ranges[index]?.values ?? []]),
     );
   }
 
@@ -103,7 +108,7 @@ export class Sheets {
   }
 
   private async request(url: string, body?: unknown, method?: string) {
-    return fetch(url, {
+    return fetchWithin(url, {
       method: method ?? (body === undefined ? "GET" : "POST"),
       headers: {
         authorization: `Bearer ${await this.accessToken()}`,
@@ -139,7 +144,7 @@ export class Sheets {
       exp: now + 3600,
     });
 
-    const response = await fetch(TOKEN_URL, {
+    const response = await fetchWithin(TOKEN_URL, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({

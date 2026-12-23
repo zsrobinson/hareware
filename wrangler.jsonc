@@ -3,11 +3,6 @@
   "name": "hareware",
   "compatibility_date": "2026-09-02",
 
-  // nothing of ours imports a node builtin, and Astro no longer runs in the
-  // Worker (ADR 0016), but `astro dev` still does, through the adapter; kept
-  // until a dev run shows it unneeded
-  "compatibility_flags": ["nodejs_compat"],
-
   // without this Cloudflare ignores the Worker's own cache-control headers:
   // /api/wordpress's answers are kept at the edge for a minute through it
   "cache": { "enabled": true },
@@ -22,6 +17,21 @@
       "database_id": "dbbc955f-2663-4d25-8b5c-fcb1c67276d5",
     },
   ],
+
+  /*
+    What every branch's Preview is given: the same log as production. Its
+    secrets cannot be written here; they are the Worker's Preview settings in
+    the dashboard (docs/runbook.md).
+  */
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "hareware",
+        "database_id": "dbbc955f-2663-4d25-8b5c-fcb1c67276d5",
+      },
+    ],
+  },
 
   // answers /api and /auth from its own table (src/server/router.ts) and runs
   // the cron; Astro only builds the pages (ADR 0016)

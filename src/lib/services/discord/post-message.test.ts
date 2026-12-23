@@ -209,3 +209,95 @@ test("a headline cannot become a clickable link", () => {
   expect(out).not.toContain("](https");
   expect(out).toContain("Read the story");
 });
+
+/* a Discord that answers each try in turn, its last answer from then on; the
+   waits between tries are skipped */
+async function postTo(
+  ...answers: ((init?: RequestInit) => Promise<Response>)[]
+) {
+  vi.useFakeTimers();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const sent: number[] = [];
+  const fetchMock = vi.fn((_input: string | URL, init?: RequestInit) => {
+    sent.push(Date.now());
+    return answers[Math.min(sent.length, answers.length) - 1]!(init);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const outcome = postMessage(TOKEN, CHANNEL, { blocks: [text("hi")] }).then(
+    () => "posted",
+    (error: Error) => error.message,
+  );
+  await vi.runAllTimersAsync();
+  vi.useRealTimers();
+  return {
+    outcome: await outcome,
+    /** from the first send to the last */
+    span: sent.at(-1)! - sent[0]!,
+    bodies: fetchMock.mock.calls.map(
+      ([, init]) => JSON.parse(init!.body as string) as Record<string, unknown>,
+    ),
+  };
+}
+const answer = (status: number) => async () => new Response("{}", { status });
+/* never answers, and hangs up only when told to */
+const lost = (init?: RequestInit) =>
+  new Promise<Response>((_answer, fail) => {
+    const signal = init!.signal!;
+    signal.addEventListener("abort", () => fail(signal.reason as Error));
+  });
+
+/* the first try may have posted and lost its answer; Discord returns that
+   message to a second with the same enforced nonce rather than ping again */
+test.each([
+  ["down", answer(502)],
+  ["silent", lost],
+  ["busy", answer(429)],
+])("a %s Discord is asked again, as the same message", async (_, first) => {
+  const { outcome, bodies } = await postTo(first, answer(200));
+
+  expect(outcome).toBe("posted");
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0]).toMatchObject({ enforce_nonce: true });
+  expect(bodies[0]!.nonce).toMatch(/^.{16,25}$/);
+  expect(bodies[1]).toEqual(bodies[0]);
+});
+
+test("two posts are two messages, however alike", async () => {
+  const fetchMock = mockDiscord();
+  await postMessage(TOKEN, CHANNEL, { blocks: [text("hi")] });
+  await postMessage(TOKEN, CHANNEL, { blocks: [text("hi")] });
+
+  const [one, two] = fetchMock.mock.calls.map(
+    ([, init]) => JSON.parse(init!.body as string) as { nonce: string },
+  );
+  expect(one!.nonce).not.toBe(two!.nonce);
+});
+
+test("a message Discord refuses is not sent again", async () => {
+  const { outcome, bodies } = await postTo(answer(401));
+
+  expect(outcome).toContain("discord returned 401");
+  expect(bodies).toHaveLength(1);
+});
+
+/* Discord promises to know a nonce for "the past few minutes": a later send
+   could be a second message, and ping everyone again */
+test.each([
+  ["down", answer(503), "discord returned 503"],
+  ["silent", lost, "no answer in 15 seconds"],
+  [
+    "busy for ten minutes",
+    async () =>
+      new Response("{}", { status: 429, headers: { "retry-after": "600" } }),
+    "discord returned 429",
+  ],
+])(
+  "a Discord that stays %s is a failure, the last try within a minute",
+  async (_, always, says) => {
+    const { outcome, bodies, span } = await postTo(always);
+
+    expect(outcome).toContain(says);
+    expect(bodies).toHaveLength(3);
+    expect(span).toBeLessThanOrEqual(60_000);
+  },
+);

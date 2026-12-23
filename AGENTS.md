@@ -23,6 +23,10 @@ The layout's visit counter (`rabbit.js`, kept in the maintainer's portfolio
 repository) counts only the public tools it lists by path. Add a new public tool
 there to have it counted, and never add a board page.
 
+Credentials, dashboard settings, the yearly handover and what to check when
+something breaks are in `docs/runbook.md`. Change it in the same pull request as
+anything that makes it untrue.
+
 ## Where things are
 
 ```
@@ -89,7 +93,8 @@ live in. `adminNav` in `~/lib/nav` is the list of the board's tools.
 `nav.test.ts` holds it together: every admin page is
 prerendered and reads nothing on the server, and every API that touches the
 Sheet or the log is gated, except Discord's signed interactions endpoint, which
-hands nothing back.
+hands nothing back, and `/api/health`, which is public and says only when the
+reminder last ran and how it ended.
 
 **Nothing heavy runs in the Worker.** WordPress is read and parsed in the
 browser (its REST API answers any origin), Mixam's prices are asked there
@@ -132,29 +137,16 @@ cannot.
 
 **A preview has its own settings, not production's.** Every non-`main` push
 builds a Worker Preview, served at `<branch>.hareware.zsrobinson.com` (slashes
-become hyphens). Workers Builds runs `npx wrangler@4.149.0 preview`, pinned in
-the build settings rather than `package.json`, so every branch builds without a
-change. Previews take the Worker's Preview settings, not production's: their
-own `SESSION_SECRET`, and the same Discord and Google secrets and D1 log as
-production, so a preview reads and writes the club's real Sheet and log. They
-run no crons and have no `REMINDERS_TRIGGER_SECRET`, so a manual trigger on one
-answers 404. A Preview keeps the settings it was created with through
-rebuilds: after changing them, delete it and push again.
+become hyphens). It has its own `SESSION_SECRET`, and the same Discord and
+Google secrets and D1 log as production, so **a preview reads and writes the
+club's real Sheet and log**. Previews run no crons and have no
+`REMINDERS_TRIGGER_SECRET`, so a manual trigger on one answers 404. A Preview
+keeps the secrets it was created with through rebuilds: after changing them,
+delete it and push again.
 
-**`beta.hareware.zsrobinson.com` follows one branch, the beta branch.** It is
-the Preview named `beta`, and the beta branch is whichever branch's Preview
-deploys it too: its build settings run
-`npx wrangler@4.149.0 preview && npx wrangler@4.149.0 preview --name beta`, so
-every push to that branch updates its own Preview and beta together. Change the
-beta branch only when the person you are working for asks: it is shared. Move
-the `&& npx wrangler@4.149.0 preview --name beta` from the old branch's deploy
-command to the new one's (Worker → Settings → Builds → Previews, or the Builds
-API's `previews/{id}` with `settings.deploy_command`), then build the new branch
-once. A branch has a Preview only after its first push, and two branches must
-not both carry it, or beta shows whichever pushed last. The `beta` git branch is
-no longer used. To send beta to production instead, turn on the zone's redirect
-rule "HareWare beta off: send beta to production" (zsrobinson.com → Rules →
-Redirect Rules), and off again to bring it back.
+**`beta.hareware.zsrobinson.com` is off**, redirected to production. It is
+shared: turn it on, or change which branch it follows, only when the person you
+are working for asks, and then follow `docs/runbook.md`.
 
 **Dashboard variables do not survive a deploy.** Wrangler replaces them with
 `wrangler.jsonc`'s, so every value the code reads is a secret.

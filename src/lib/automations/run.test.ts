@@ -45,6 +45,16 @@ test("the cron runs the reminder at its hour, with the tick's instant", async ()
   expect((social.mock.calls[0] as unknown[])[1]).toEqual(now);
 });
 
+/* the cron can wait out an outage; whoever runs it by hand is waiting on it */
+test("only the scheduled run is told to be patient", async () => {
+  await runScheduled(EIGHT_AM, {} as Env);
+  await runAutomations({} as Env, now, ALL, "manual");
+  expect(social.mock.calls.map((call) => (call as unknown[])[2])).toEqual([
+    true,
+    false,
+  ]);
+});
+
 /*
   the reminder is due when the eastern hour matches, so a second schedule
   ticking inside 8am would ping the club on every tick

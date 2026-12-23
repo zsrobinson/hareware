@@ -4,11 +4,10 @@
 /**
  * Everything the worker reads from its environment.
  *
- * Two kinds live here. **Secrets** are set with `npx wrangler versions secret
- * put <NAME>` and belong in production; plain `wrangler secret put` refuses
- * unless the latest version happens to be the deployed one. **Switches** are
- * for exercising the reminders and belong in `.dev.vars` only — every one of
- * them changes behaviour in a way nobody wants running unattended.
+ * Two kinds live here. **Secrets** belong in production; docs/runbook.md says
+ * how to set one. **Switches** are for exercising the reminders and belong in
+ * `.dev.vars` only — every one of them changes behaviour in a way nobody wants
+ * running unattended.
  *
  * Every value is optional. A reminder whose secret is missing returns a line
  * saying which one and does nothing, so the worker runs clean with none of

@@ -7,6 +7,7 @@ import {
   type Block,
 } from "~/lib/services/discord/post-message";
 import { dayBefore, easternInstant, easternNow } from "~/lib/eastern";
+import { recent } from "~/lib/log";
 import { failed, misconfigured, ok, skipped, type Result } from "~/lib/result";
 import { postedId } from "~/lib/services/discord/posted-button";
 import { toArticleSlug } from "~/lib/services/wordpress/article-url";
@@ -106,11 +107,49 @@ export async function planSocialPing(now: Date): Promise<SocialPlan> {
   };
 }
 
-export async function sendSocialPing(env: Env, now: Date): Promise<Result> {
+/*
+  How long the scheduled run waits before asking a WordPress that did not answer
+  again. Waiting costs no CPU. With every request timing out and Discord then as
+  slow, a run still ends inside the 15 minutes Cloudflare gives a cron.
+*/
+const OUTAGE_WAITS_MS = [30_000, 2 * 60_000, 4 * 60_000];
+
+/**
+ * the plan, asked for until WordPress answers or the waits run out, or null if
+ * somebody seeing no reminder sent it by hand meanwhile
+ */
+async function planPatiently(env: Env, now: Date): Promise<SocialPlan | null> {
+  let plan = await planSocialPing(now);
+  for (const wait of OUTAGE_WAITS_MS) {
+    if (plan.status !== "failed") break;
+    console.warn(`[social-ping] ${plan.summary}; asking again`);
+    await new Promise((wake) => setTimeout(wake, wait));
+    plan = await planSocialPing(now);
+    /* after the plan, so that nothing slow comes between this and the post */
+    if (await sentSince(env.DB, now)) return null;
+  }
+  return plan;
+}
+
+/** whether the log has the reminder going out since `instant`; if it cannot be
+    read, it says nothing */
+async function sentSince(db: D1Database | undefined, instant: Date) {
+  const rows = db ? await recent(db, ["social-ping"], 5).catch(() => []) : [];
+  return rows.some(
+    (row) => row.outcome === "ok" && row.at * 1000 >= instant.getTime(),
+  );
+}
+
+export async function sendSocialPing(
+  env: Env,
+  now: Date,
+  patient = false,
+): Promise<Result> {
   if (!env.DISCORD_BOT_TOKEN)
     return misconfigured("Not set up: DISCORD_BOT_TOKEN is unset");
 
-  const plan = await planSocialPing(now);
+  const plan = await (patient ? planPatiently(env, now) : planSocialPing(now));
+  if (!plan) return skipped("Already sent by hand this morning");
   if (plan.status === "misconfigured") return misconfigured(plan.summary);
   if (plan.status === "failed") return failed(plan.summary);
 

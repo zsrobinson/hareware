@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { CopyTextButton } from "~/components/copy-button";
+import { ACTION_LABEL, CopyTextButton } from "~/components/copy-button";
 import { Button } from "~/components/ui/button";
 import { amountOf, applyFilters, isPeriod } from "~/lib/credits/stats";
 import { toCsv, toTsv } from "~/lib/csv";
@@ -213,10 +213,11 @@ export function PivotView({
                   <Button
                     variant="outline"
                     className="bg-background"
+                    title="Download CSV"
                     onClick={download}
                   >
                     <DownloadIcon />
-                    Download CSV
+                    <span className={ACTION_LABEL}>Download CSV</span>
                   </Button>
                 </>
               }
@@ -403,7 +404,11 @@ function PivotTable({
     const { count, share, average } = cellValue(pivot, slice);
     const soFar =
       content === null && pivot.soFar(slice) ? (
-        <sup className="ml-0.5" title="Current semester, so far">
+        /* takes no width, so the digits still line up */
+        <sup
+          className="absolute top-auto ml-0.5 leading-none"
+          title="Current semester, so far"
+        >
           *
         </sup>
       ) : null;

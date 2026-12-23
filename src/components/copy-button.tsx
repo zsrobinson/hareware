@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 /* a page action's label: in the layout's title row its icon stands alone
    until there is room for the words, so the row stays one line. Its button
    carries a `title` */
-export const ACTION_LABEL = "in-[#page-actions]:max-lg:sr-only";
+export const ACTION_LABEL = "in-[#page-actions]:@max-[48rem]/title:sr-only";
 
 type Outcome = "copied" | "failed";
 

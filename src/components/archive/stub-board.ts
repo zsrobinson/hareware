@@ -79,7 +79,9 @@ export async function stubBoard({
       return Promise.race([
         through(await post(body as string), net.save),
         new Promise<never>((_, giveUp) => {
-          signal?.addEventListener("abort", () => giveUp(signal.reason as Error));
+          signal?.addEventListener("abort", () =>
+            giveUp(signal.reason as Error),
+          );
         }),
       ]);
     },

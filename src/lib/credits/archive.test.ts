@@ -247,6 +247,31 @@ test("a row with no byline adds someone the article does not print", () => {
   );
 });
 
+test("a pen name whose spelling is corrected in WordPress is reported, naming who lost the credit", () => {
+  const sheet = read([
+    row({
+      postId: 1,
+      role: "writer",
+      byline: "Barron Fake",
+      realName: "Riley Real",
+    }),
+    /* said to be nobody else, so nobody loses by its going */
+    row({ postId: 1, byline: "Sam Sceond", realName: "Sam Sceond" }),
+  ]);
+  const problems = (byline: string) =>
+    build([post(1, [`Article by: ${byline}`, "Image Credits: B"])], sheet)
+      .articles[0]!.problems;
+
+  expect(problems("Barron  Fake and Sam Second")).toEqual([]);
+  expect(problems("Baron Fake and Sam Second")).toEqual([
+    {
+      kind: "pen-name-gone",
+      detail:
+        "“Barron Fake” counts as Riley Real, but no writing credit prints it",
+    },
+  ]);
+});
+
 test("a name in lower case is not counted, and is reported", () => {
   const archive = build([
     post(1, ["Article by: Ada Example and bell sample", "Image Credits: B"]),

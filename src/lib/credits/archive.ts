@@ -4,7 +4,7 @@
   tests build it the same way; ./load is where the reading happens.
 */
 
-import { ROLES, type Label, type Role } from "./labels";
+import { ROLE_NAMES, ROLES, type Label, type Role } from "./labels";
 import { countWords } from "~/lib/get-word-count";
 import {
   creditLines,
@@ -67,6 +67,7 @@ export const PROBLEM_KINDS = {
   "odd-name": "Name reads like a sentence",
   skipped: "Not read as a name",
   "pen-name-again": "Pen name used before",
+  "pen-name-gone": "Pen name no longer printed",
   uncategorized: "No section",
 } as const;
 export type ProblemKind = keyof typeof PROBLEM_KINDS;
@@ -228,6 +229,7 @@ export function buildArchive(input: {
           .filter((line) => line.names.length > 0)
           .flatMap((line) => line.skipped)
           .map((detail) => ({ kind: "skipped" as const, detail })),
+        ...unprinted(rows, credits),
       ],
       ...(ignoredPosts.has(post.id)
         ? { ignored: ignoredPosts.get(post.id) }
@@ -311,6 +313,33 @@ function resolve(
   }
 
   return credits;
+}
+
+/**
+ * This article's rows for a byline it does not print, as when its spelling
+ * was corrected in WordPress: whoever the row names has lost the credit, and
+ * the new spelling counts as somebody else.
+ */
+function unprinted(
+  rows: Override[],
+  credits: Credit[],
+): ArchiveArticle["problems"] {
+  return rows
+    .filter(
+      ({ byline, role, realName }) =>
+        byline &&
+        /* "not a pen name here" took no credit from anyone */
+        !same(byline, realName) &&
+        !credits.some(
+          (c) =>
+            (role === null || c.role === role) &&
+            c.bylines.some((b) => same(b, byline)),
+        ),
+    )
+    .map(({ byline, role, realName }) => ({
+      kind: "pen-name-gone",
+      detail: `“${byline}” counts as ${realName}, but no ${role ? `${ROLE_NAMES[role].toLowerCase()} ` : ""}credit prints it`,
+    }));
 }
 
 function problemsOf(

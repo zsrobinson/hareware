@@ -294,7 +294,8 @@ function ArticleProblems({
                   {problem.label ? `Add “${problem.label}:”` : "Add the label"}
                 </a>
               )}
-              {problem.kind === "pen-name-again" && (
+              {(problem.kind === "pen-name-again" ||
+                problem.kind === "pen-name-gone") && (
                 <a
                   href={articleHref(article.id, trail)}
                   className="text-muted-foreground hover:text-foreground ml-2 underline underline-offset-4"
@@ -302,12 +303,21 @@ function ArticleProblems({
                   Say who
                 </a>
               )}
+              {problem.kind === "pen-name-gone" && (
+                <a
+                  href="/settings"
+                  className="text-muted-foreground hover:text-foreground ml-2 underline underline-offset-4"
+                >
+                  Remove the old one
+                </a>
+              )}
               {(problem.kind === "unrecognised" ||
                 problem.kind === "no-colon" ||
                 problem.kind === "unparsed" ||
                 problem.kind === "odd-name" ||
                 problem.kind === "skipped" ||
-                problem.kind === "pen-name-again") && (
+                problem.kind === "pen-name-again" ||
+                problem.kind === "pen-name-gone") && (
                 <span className="text-muted-foreground mt-1 block border-l-2 pl-2 text-[13px] break-words">
                   {problem.detail}
                 </span>

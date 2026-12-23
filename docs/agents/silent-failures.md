@@ -162,6 +162,13 @@ edge serves from cache never reach the Worker, so a measurement undercounts
 unless each request is new. Measure CPU on production after a deploy: Preview
 requests don't show in Workers Logs.
 
+**A deploy reaches Cloudflare's servers a few seconds apart.** A new page can ask
+a server that has not got it yet for a new file, and the 404 carries the caching
+that `public/_headers` gives the file. Marked `immutable`, one was held at the
+edge as if for good (2026-12-23); nothing there is marked so now, and
+a new deploy starts from an empty cache. After a deploy, load a page in a browser
+and look for 404s: a page answering 200 says nothing about its files.
+
 **`wrangler types` reads `.dev.vars`.** Whatever is in that untracked file is
 added to the generated `Env`, so a variable can type check on one machine and
 nowhere else. Every variable the code reads belongs in `HareWareEnv` in

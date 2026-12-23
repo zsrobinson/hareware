@@ -5,7 +5,17 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
 
+# Files whose names change when they do: kept for good, but asked after again
+# behind the reader's back, in a browser once an hour and at Cloudflare's edge
+# once a minute. Never `immutable`, which Astro would otherwise set: for a few
+# seconds of a deploy a file can be missing from one of Cloudflare's servers,
+# these headers go on its 404 too, and that 404 was then kept for a year.
+/_astro/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=31536000
+  Cloudflare-CDN-Cache-Control: public, max-age=60, stale-while-revalidate=31536000
+
 # The slide faces, which have no hash in their names: a changed one needs a new
 # name.
 /SourceSerif4*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=3600, stale-while-revalidate=31536000
+  Cloudflare-CDN-Cache-Control: public, max-age=60, stale-while-revalidate=31536000

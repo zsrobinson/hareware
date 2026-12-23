@@ -31,6 +31,16 @@ for (const path of PAGES)
     await expect(page.getByRole("heading").first()).toBeVisible();
   });
 
+/* a file can be missing for a moment while a deploy spreads, and a 404 carries
+   the headers of the file it stands in for */
+for (const missing of ["/_astro/gone.js", "/SourceSerif4-gone.woff2"])
+  test(`a 404 for ${missing} is not kept`, async ({ request }) => {
+    const answer = await request.get(missing);
+    expect(answer.status()).toBe(404);
+    const kept = answer.headers()["cache-control"];
+    expect(kept).toBe("public, max-age=3600, stale-while-revalidate=31536000");
+  });
+
 test("the front door and an unknown address are answered as in production", async ({
   page,
 }) => {

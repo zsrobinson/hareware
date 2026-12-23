@@ -19,7 +19,7 @@ WordPress API, and never appears in language a club member reads, except in
 
 ## Words and views
 
-An Article's **words** are its prose: paragraphs, subheadings and list items,
+An Article's **words** are its prose: paragraphs, subheadings, lists and verse,
 less its credit lines. Captions and embeds are not counted.
 
 Its **views** are how often Jetpack counted it read, by month, from January 2023. Views that could not be read are _unavailable_, never zero: zero means

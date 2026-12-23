@@ -153,7 +153,7 @@ const BLOCK =
   /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DD|DIV|DL|DT|FIGCAPTION|FIGURE|FOOTER|H[1-6]|HEADER|HR|LI|OL|P|PRE|SECTION|TABLE|TBODY|TD|TH|THEAD|TR|UL)$/;
 
 /**
- * a post's prose: the words of its paragraphs, subheadings and list items,
+ * a post's prose: the words of its paragraphs, subheadings, lists and verse,
  * each run of text ending where a block does, and a block inside another
  * counted once; and the paragraphs among them short enough to be credit
  * lines. Captions and embeds are not prose, even in a `<p>`. Credit lines

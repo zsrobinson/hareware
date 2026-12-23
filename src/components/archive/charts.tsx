@@ -101,13 +101,14 @@ export function ChartView({
   const read = opened.open === null ? null : readSlice(opened.open, grouped);
   /* two ranges have no total: a mark is one of them */
   const slice = ranges && read?.series === null ? null : read;
+  /* until views are read, nobody has any to be ranked by */
+  const waiting = config.count === "views" && archive.views.status !== "read";
   /* a link to a mark this chart does not have, or a filter that took it away */
-  const missing = opened.open !== null && slice === null;
+  const missing = !waiting && opened.open !== null && slice === null;
   useEffect(() => {
     if (missing) opened.close();
   });
-  if (config.count === "views" && archive.views.status !== "read")
-    return <ViewsUnavailable views={archive.views} />;
+  if (waiting) return <ViewsUnavailable views={archive.views} />;
   const unseen = noneCounted(
     grouped.measure,
     membersAcross(

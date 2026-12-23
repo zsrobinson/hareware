@@ -91,8 +91,11 @@ export function PivotView({
 
   const slice =
     opened.open === null ? null : readPivotSlice(opened.open, pivot);
+  /* until views are read, nothing has any to be a cell of */
+  const waiting = config.count === "views" && archive.views.status !== "read";
   /* a link to a cell this pivot does not have, or one the filters emptied */
   const missing =
+    !waiting &&
     opened.open !== null &&
     (slice === null || pivot.members(slice).length === 0);
   useEffect(() => {
@@ -105,8 +108,7 @@ export function PivotView({
     opened.show(pivotKey(next));
   };
 
-  if (config.count === "views" && archive.views.status !== "read")
-    return <ViewsUnavailable views={archive.views} />;
+  if (waiting) return <ViewsUnavailable views={archive.views} />;
   const unseen = noneCounted(
     pivot.grouped.measure,
     pivot.members({ row: null, column: null }),

@@ -149,8 +149,6 @@ are working for asks, and then follow `docs/runbook.md`.
 
 **Dashboard variables do not survive a deploy.** Wrangler replaces them with
 `wrangler.jsonc`'s, so every value the code reads is a secret.
-`wrangler versions secret put` changes nothing live until that version is
-deployed.
 
 ### Silent failures
 

@@ -56,30 +56,32 @@ Start with `/reminder`, which lists every run of the reminder. For anything
 else, the Worker's **Logs** in the Cloudflare dashboard keep a few days of
 requests and errors.
 
-| What people see                                           | Look at                                                                                                                                                           |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No reminder this morning                                  | `/reminder`. A quiet day says so. "Failed" gives the reason. No row at all means the cron did not run: check the Worker's Triggers for `0 * * * *`.               |
-| The reminder posts but pings nobody                       | [The bot's permission to ping](#letting-the-bot-ping), then whether the poster role was deleted and made again ([ids](#roles-and-channels)).                      |
-| "Could not check your access" for everyone, for hours     | `DISCORD_BOT_TOKEN`: it was reset, or the bot was removed from the server.                                                                                        |
-| "This tool is for the Editorial Board", to a board member | They lack the role, or `@Editorial Board` was deleted and made again.                                                                                             |
-| Sign-in fails                                             | `DISCORD_CLIENT_SECRET` and `SESSION_SECRET` are set, and the address is one of the application's OAuth2 redirects.                                               |
-| A banner that the Sheet cannot be read                    | The banner carries Google's own message: the key, the sharing, or a renamed tab.                                                                                  |
-| View counts unavailable                                   | `WORDPRESS_STATS_USER` and `WORDPRESS_STATS_PASSWORD`: that person may have left the site.                                                                        |
-| "WordPress is busy"                                       | WordPress.com is limiting requests. It passes by itself.                                                                                                          |
-| Articles missing or miscounted                            | `/problems` first. The credit line is fixed in WordPress; a pseudonym is set in Articles here.                                                                    |
-| A bad deploy                                              | The Worker's **Deployments** → roll back to the one before, then revert the pull request. The next merge deploys `main` again, so a rollback alone does not last. |
+| What people see                                           | Look at                                                                                                                                                                                                                                 |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No reminder this morning                                  | `/reminder`. A quiet day says so. "Failed" gives the reason. No row at all means the cron did not run: check the Worker's Triggers for `0 * * * *`.                                                                                     |
+| The reminder posts but pings nobody                       | [The bot's permission to ping](#letting-the-bot-ping), then whether the poster role was deleted and made again ([ids](#roles-and-channels)).                                                                                            |
+| "Could not check your access" for everyone, for hours     | `DISCORD_BOT_TOKEN`: it was reset, or the bot was removed from the server.                                                                                                                                                              |
+| "This tool is for the Editorial Board", to a board member | They lack the role, or `@Editorial Board` was deleted and made again.                                                                                                                                                                   |
+| Sign-in fails                                             | `DISCORD_CLIENT_SECRET` and `SESSION_SECRET` are set, and the address is one of the application's OAuth2 redirects.                                                                                                                     |
+| A banner that the Sheet cannot be read                    | The banner carries Google's own message: the key, the sharing, or a renamed tab.                                                                                                                                                        |
+| View counts unavailable                                   | `WORDPRESS_STATS_USER` and `WORDPRESS_STATS_PASSWORD`: that person may have left the site.                                                                                                                                              |
+| "WordPress is busy"                                       | WordPress.com is limiting requests. It passes by itself.                                                                                                                                                                                |
+| Articles missing or miscounted                            | `/problems` first. The credit line is fixed in WordPress; a pseudonym is set in Articles here.                                                                                                                                          |
+| A bad deploy                                              | The Worker's **Deployments** → roll back to the one before, then merge a revert of the pull request, as the next merge deploys `main` again. If a secret was changed since the version you went back to, set it again after the revert. |
 
 A failed 8am run also posts to `#carl-bot`, once per streak of failures. **That
 message is sent by the same bot as the reminder**, so when the bot's token is
 revoked or the Worker is stopped, no message comes. If mornings go quiet for
-longer than the club does, look at `/reminder`.
+longer than the club does, look at `/reminder`; "Could not check your access"
+there means the token itself, and the Worker's Logs have the rest.
 
 [Silent failures](agents/silent-failures.md) lists the ways these systems report
 success without doing the thing. Read it before fixing any of them.
 
 ### If the Sheet is damaged
 
-HareWare keeps no history of the Sheet, so recovery is Google's.
+This has not been tried. HareWare keeps no history of the Sheet, so recovery is
+Google's.
 In the Sheet, **File → Version history → See version history** restores an
 earlier state. HareWare's own saves appear there as the service account.
 
@@ -93,6 +95,7 @@ saves. The README has [the tabs and columns](../README.md#the-sheet).
 Every one is a Worker secret, and every one is optional: a feature whose secret
 is missing says so and does nothing. Never set one as a dashboard _variable_: the
 next deploy replaces variables with those in `wrangler.jsonc`, which has none.
+The steps for replacing them have not been tried since this was written.
 
 | Secret                       | What it is                                                             | How to replace it                                                                                                                                                                                    |
 | ---------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -105,16 +108,15 @@ next deploy replaces variables with those in `wrangler.jsonc`, which has none.
 | `WORDPRESS_STATS_PASSWORD`   | That account's application password                                    | Signed in to WordPress as them: Users → Profile → Application Passwords. Add a new one, set it, revoke the old one. It is shown once.                                                                |
 | `REMINDERS_TRIGGER_SECRET`   | Lets a terminal run the reminder by hand. Production only              | `openssl rand -hex 32`. Unset, `/api/automations/run` answers 404.                                                                                                                                   |
 
-To set one in production:
+To set one in production, open the Worker in the Cloudflare dashboard: Settings →
+Variables and Secrets → Add, type **Secret**, then Deploy. Or, from a clone:
 
 ```sh
 npx wrangler secret put <NAME>
 ```
 
-That deploys it immediately. If wrangler refuses because the latest version is
-not the deployed one, use `npx wrangler versions secret put <NAME>` and then
-`npx wrangler versions deploy`: **the first command alone changes nothing that
-is live**.
+Both are live immediately. **After a rollback, merge the revert first**: wrangler
+refuses while the latest version is not the live one.
 
 Previews hold their own copies of all but the last. Set the one new Previews
 start from, then fix or delete the Previews that already exist, which keep the
@@ -152,15 +154,13 @@ and the only one that survives is ours.
 
 ```sh
 curl -X POST \
-  -H "Content-Type: application/json" \
   -H "Authorization: Bearer $REMINDERS_TRIGGER_SECRET" \
   "https://hareware.zsrobinson.com/api/automations/run?dry=1"
 ```
 
 `?dry=1` says what it would post and posts nothing. `?silent=1` posts and pings
 nobody. **With neither, it posts to `#instagram-posting` and pings that day's
-poster.** The content type is required: without it the Worker refuses the request
-as a cross-site form. A run by hand that fails says so in its answer and not in
+poster.** A run by hand that fails says so in its answer and not in
 `#carl-bot`.
 
 ## Once a year, when the board changes
@@ -221,33 +221,43 @@ remove anybody.
 
 ### Moving to another Cloudflare account or address
 
-**Two Workers with the bot's token both post at 8am.** Leave
-`DISCORD_BOT_TOKEN` off the new one until the old one's cron is removed.
+This has not been tried. **Two Workers with a cron and the bot's token both post
+at 8am**, so the new one gets the token last, and the old one keeps the reminder
+until then.
 
-1. `npx wrangler d1 create hareware`, and put the new id in `wrangler.jsonc`, in
-   both places. `npm run db:migrate` makes an empty log. To keep the old one,
-   `wrangler d1 export` it instead and load the file; it names people, so keep it
-   out of the repository.
-2. Merge that, connect Workers Builds with
-   [the settings above](#settings-that-live-only-in-a-dashboard), and set the
-   secrets for production and for the Previews.
-3. Add the address as a custom domain. Its zone must be in the same account.
-4. If the address changed: add the new OAuth2 redirect and interactions endpoint
-   in the Developer Portal, change `HAREWARE_ORIGIN` in
-   `src/lib/automations/config.ts` and the address in the README, and remove the
-   `rabbit.js` tag from `src/layouts/dashboard.astro` or have it count the new
-   host. That script belongs to the first maintainer and runs on every page.
-5. Sign in, open Articles, and run the reminder with `?dry=1`. Then remove the old
-   Worker's cron and set the bot's token on the new one, both between one 8am and
-   the next.
-6. On GitHub, point the required `Workers Builds: hareware` check at the new
-   account's build, or nothing can merge.
+1. Disconnect Workers Builds from the old Worker, which keeps running, and take
+   `Workers Builds: hareware` off `main`'s required checks. Merge nothing that is
+   not part of the move until step 6.
+2. In the new account, `npx wrangler d1 create hareware`, and put the new id in
+   `wrangler.jsonc`, in both places. `npm run db:migrate` makes an empty log. To
+   keep the old one, `wrangler d1 export` it instead and load the file; it names
+   people, so keep it out of the repository. If the address is changing, change
+   `HAREWARE_ORIGIN` in `src/lib/automations/config.ts` and the README too, and
+   remove the `rabbit.js` tag from `src/layouts/dashboard.astro` or have it count
+   the new host: that script is the first maintainer's. Merge.
+3. Connect Workers Builds to the new account with
+   [the settings above](#settings-that-live-only-in-a-dashboard) and let it deploy
+   `main`. Set every secret for the Previews, and every one **except
+   `DISCORD_BOT_TOKEN`** for production.
+4. Just after an 8am run, move the address: add it to the new Worker as a custom
+   domain, whose zone must be in the same account. An unchanged address comes off
+   the old Worker first. For a changed one, add the OAuth2 redirect and change the
+   interactions endpoint in the Developer Portal. Until step 5 is done, the board
+   pages there say "Could not check your access".
+5. Before the next 8am, in this order: remove the old Worker's cron, set
+   `DISCORD_BOT_TOKEN` on the new one, sign in, open Articles, and run the
+   reminder with `?dry=1`. To back out, delete the token from the new Worker
+   before putting the old one's cron back.
+6. Require the new account's `Workers Builds: hareware` check on `main`. Once a
+   morning's run shows on its `/reminder`, delete the old Worker.
 
-The [free plan](https://developers.cloudflare.com/workers/platform/limits/) is
-enough: HareWare is built to stay under its 10 ms of CPU a request
+HareWare is built to fit the
+[free plan](https://developers.cloudflare.com/workers/platform/limits/)
 ([ADR 0016](adr/0016-the-worker-without-astro.md)).
 
 ## Turning it off
+
+This has not been tried.
 
 Only the reminder: set `"crons": []` in `wrangler.jsonc` and merge. Removing the
 cron in the dashboard also works, until the next deploy puts it back.

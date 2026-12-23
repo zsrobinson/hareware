@@ -175,7 +175,8 @@ its project, shared on the Sheet as **Editor**. Its key and the Sheet's id are
 The controls on `/generate` tweak one template the club has already settled on:
 add options to it rather than new templates. Putting the image creator's byline
 beside the author's was tried, and looks wrong when the two differ much in
-width.
+width. Exported graphics keep the brand's colors; HareWare's own interface is
+monochrome.
 
 ## Print Pricing
 

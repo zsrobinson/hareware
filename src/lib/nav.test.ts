@@ -109,7 +109,10 @@ test("every API that hands out board data asks the gate first", () => {
     /* Discord signs every interaction; it writes the log and answers Discord,
        and hands nothing from the Sheet or the log back to anyone */
     const signed = file === "api/discord/interactions.ts";
-    if (private_ && !signed) expect(gated, file).toContain(file);
+    /* public, and answers only when a run was and how it ended: health.test.ts
+       holds that the rest of the row stays out of it */
+    const health = file === "api/health.ts";
+    if (private_ && !signed && !health) expect(gated, file).toContain(file);
   }
 });
 

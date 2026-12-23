@@ -54,11 +54,11 @@ export async function reminderView(): Promise<ReminderView> {
     }
   })();
 
-  const [plan, { rows, logError }] = await Promise.all([
+  const [plan, { rows, logError }, profiles] = await Promise.all([
     planSocialPing(nextRun),
     log,
+    log.then(({ rows }) => faces(rows.map((row) => row.actor))),
   ]);
-  const profiles = await faces(rows.map((row) => row.actor));
 
   const view: ReminderView = {
     schedule: `${channelLabel(SOCIAL_CHANNEL_ID)} at ${REMINDER_HOUR % 12 || 12}:00 ${REMINDER_HOUR < 12 ? "AM" : "PM"}`,

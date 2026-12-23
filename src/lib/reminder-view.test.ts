@@ -5,6 +5,7 @@ const workers = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 vi.mock("cloudflare:workers", () => workers);
 
 const { reminderView } = await import("./reminder-view");
+const { record } = await import("./log");
 const { runScheduled } = await import("./automations/run");
 
 const post = (slug: string, dateGmt: string) => ({
@@ -78,4 +79,28 @@ test.each([
   vi.setSystemTime(new Date(now));
 
   expect((await reminderView()).next.at).toBe(`${day}, 8:00 AM`);
+});
+
+test("names are looked up while WordPress is still answering", async () => {
+  await record(workers.env.DB as D1Database, {
+    source: "button",
+    action: "mark-posted",
+    outcome: "ok",
+    summary: "",
+    actor: "42",
+  });
+  let answer!: (response: Response) => void;
+  const wordpress = new Promise<Response>((resolve) => (answer = resolve));
+  const lookedUp = vi.fn(() =>
+    Response.json({ roles: [], nick: "Riley Real", user: { username: "r" } }),
+  );
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.includes("discord.com") ? lookedUp() : wordpress,
+  );
+
+  const view = reminderView();
+  await vi.waitFor(() => expect(lookedUp).toHaveBeenCalledOnce());
+  answer(Response.json([]));
+
+  expect((await view).names).toEqual({ "42": "Riley Real" });
 });

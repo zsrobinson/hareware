@@ -100,6 +100,18 @@ async function typeLabel(user: UserEvent, label: string) {
   await user.clear(box);
   await user.type(box, label);
 }
+async function typePerson(user: UserEvent, name: string) {
+  const [writers] = await screen.findAllByRole("button", {
+    name: /Add someone not printed/,
+  });
+  await user.click(writers!);
+  await user.click(screen.getByText("Someone not printed"));
+  await user.type(
+    await screen.findByPlaceholderText("Search or type a name"),
+    name,
+  );
+  await user.keyboard("{Enter}");
+}
 /** holds the next write until it is let go */
 function slowWrite(board: Board) {
   const slow = gate();
@@ -365,4 +377,20 @@ test("rows pasted before the session ended can be saved after signing in again",
   session.ended = false;
   await press(user, "Save rows");
   await waitFor(() => expect(realNamesIn(board)).toEqual(["Bo Sample"]));
+});
+
+/* ---- choosing a person ---------------------------------------------------- */
+
+test("a first and last name typed and entered are that person, not one with a longer name", async () => {
+  const board = await stubBoard({
+    posts,
+    tabs: names(["1", "writer", "Penn Name", "Ada Examplesson", ""]),
+  });
+  const user = open("/articles?open=2", ArticlesPage);
+  await typePerson(user, "Ada Example");
+  await press(user, "Save");
+
+  await waitFor(() =>
+    expect(realNamesIn(board)).toEqual(["Ada Examplesson", "Ada Example"]),
+  );
 });

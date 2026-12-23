@@ -16,8 +16,7 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { amountOf, type Grouped } from "~/lib/credits/stats";
-import { toCsv } from "~/lib/csv";
-import { saveFile } from "~/lib/save-file";
+import { saveCsv } from "~/lib/save-file";
 import { cn } from "~/lib/utils";
 import { GROUPINGS, type ChartConfig } from "./chart-config";
 import { percentText, sliceKey, type Slice } from "./chart-slice";
@@ -82,11 +81,12 @@ function numberColumns(plot: Plot): NumberColumn[] {
 }
 
 /**
- * The numbers table as rows of text, for a CSV that stands on its own: a
+ * The numbers table as rows of cells, for a CSV that stands on its own: a
  * per-article chart's headers say so, a count none of whose views could be
  * read is blank, never 0, and a column of views some of whose articles have
  * none read has their counts beside it, so a partial sum or average reads
- * as one
+ * as one. A chart of shares has each beside its count, to one decimal as a
+ * pivot's are
  */
 function numbersMatrix(plot: Plot): {
   header: string[];
@@ -98,9 +98,10 @@ function numbersMatrix(plot: Plot): {
   const header: string[] = [by];
   const cells: ((category: string) => string | number)[] = [];
   for (const column of numberColumns(plot)) {
+    /* what two ranges differ by, a plain number to sum or sort by */
     if (column.text) {
       header.push(column.label);
-      cells.push(column.text);
+      cells.push(column.count);
       continue;
     }
     header.push(`${column.label}${per}`);
@@ -120,6 +121,15 @@ function numbersMatrix(plot: Plot): {
       cells.push(
         (category) => read(category).counted,
         (category) => read(category).missing,
+      );
+    }
+    const { share } = column;
+    if (share) {
+      header.push(plot.all.length > 1 ? `${column.label}: share` : "Share");
+      cells.push((category) =>
+        plot.unread(category, column.series)
+          ? ""
+          : `${share(category).toFixed(1)}%`,
       );
     }
   }
@@ -168,16 +178,8 @@ export function NumbersTable({
   const by = GROUPINGS.find((g) => g.id === config.by)!.label;
 
   function download() {
-    const day = new Date().toISOString().slice(0, 10);
     const { header, body } = numbersMatrix(plot);
-    saveFile(
-      /* the BOM makes excel read utf-8 */
-      new Blob(["\uFEFF", toCsv(header, body)], {
-        type: "text/csv;charset=utf-8",
-      }),
-      `chart-${day}.csv`,
-      "text/csv",
-    );
+    saveCsv("chart", header, body);
   }
   /* one bordered box: its top row opens it, and the table is inside */
   return (

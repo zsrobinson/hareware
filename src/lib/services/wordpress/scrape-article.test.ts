@@ -76,6 +76,34 @@ test("an image credit counts however it is set, and reads as text", () => {
   });
 });
 
+test.each([
+  "Article by: Ada Example<br>Photos by: Bo Sample",
+  "<em>Article by:<br>\nAda Example<br>\n<strong>Photos by:<br>Bo Sample</strong></em>",
+])("two credits in one paragraph, a line each, are two: %s", (credits) => {
+  expect(read(`<p>${credits}</p><p>Body.</p>`)).toEqual({
+    author: "Ada Example",
+    imageCredits: "Bo Sample",
+    text: ["Body."],
+  });
+});
+
+test("a credit under the article's last line takes only its own line", () => {
+  const { body, imageCredits } = post(
+    "<p>One.</p><p><em>Two,<br>three.<br>Image Credits: Bo Sample</em></p>",
+  );
+  expect(imageCredits).toBe("Bo Sample");
+  expect(body.map((el) => el.outerHTML)).toEqual([
+    "<p>One.</p>",
+    "<p><em>Two,<br>three.</em></p>",
+  ]);
+});
+
+test("a credit's names may run over a line break", () => {
+  expect(
+    read("<p>Article by: Ada Example,<br>Bo Sample</p><p>Body.</p>").author,
+  ).toBe("Ada Example, Bo Sample");
+});
+
 test("a date above the byline, or credits below the article, hide neither", () => {
   expect(
     read("<p>December 1, 2026</p><p>Article By: Ada Example</p><p>Body.</p>"),

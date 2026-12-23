@@ -10,6 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ArticlesPage } from "./articles";
 import { stubArchive } from "./stub-archive";
+import { COUNTED_SINCE } from "~/lib/services/wordpress/stats";
 
 /*
   Views are read apart from WordPress and fail apart from it, so the page
@@ -447,3 +448,75 @@ test("a long time axis always labels its latest semester", async () => {
     ),
   ).toBe(true);
 });
+
+/* what Jetpack answers: every month it has counted, and VIEWS in this one */
+function answered() {
+  const date = new Date().toISOString().slice(0, 10);
+  const days: Record<string, unknown> = {};
+  for (
+    let month = COUNTED_SINCE;
+    month <= date.slice(0, 7);
+    month = new Date(Date.parse(`${month}-01`) + 32 * 86_400_000)
+      .toISOString()
+      .slice(0, 7)
+  )
+    days[`${month}-01`] = { postviews: [] };
+  days[`${date.slice(0, 7)}-01`] = {
+    postviews: Object.entries(VIEWS).map(([id, views]) => ({
+      id: Number(id),
+      type: "post",
+      views,
+    })),
+  };
+  return Response.json({ date, days });
+}
+
+test.each([
+  ["chart", "count=views&by=person&split=none&top=10", "Zed Example"],
+  ["pivot", "count=views&rows=person&cols=none&top=10", "Zed Example~*"],
+])(
+  "a link to a mark of a %s of views waits for them to be read",
+  async (layout, config, slice) => {
+    /* read the most, and by name the last of more people than are shown, so
+       not among them until views are read */
+    const others = Array.from({ length: 12 }, (_, i) => ({
+      ...posts[1]!,
+      id: 10 + i,
+      paragraphs: [`Article by: Invented ${String.fromCharCode(65 + i)}`],
+    }));
+    const zed = { ...posts[0]!, paragraphs: ["Article by: Zed Example"] };
+    stubArchive({ posts: [...others, zed], views: VIEWS });
+    /* neither kept from last time nor answered yet */
+    const kept = caches;
+    vi.stubGlobal("caches", {
+      open: async () => {
+        const cache = await kept.open("");
+        return {
+          ...cache,
+          match: async (key: string) =>
+            key.includes("views") ? undefined : cache.match(key),
+        };
+      },
+    });
+    const { fetch } = globalThis;
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (!url.startsWith("/api/stats/")) return fetch(url, init);
+      await asked;
+      return answered();
+    });
+    const link = new URLSearchParams(`layout=${layout}&${config}&range=all`);
+    link.set("slice", slice);
+    window.history.replaceState(null, "", `/articles?${link}`);
+    render(<ArticlesPage />);
+
+    await screen.findByText("Reading views from Jetpack…", undefined, WAIT);
+    answer();
+    const list = await screen.findByRole("complementary", undefined, WAIT);
+    expect(list.textContent).toContain("Zed Example");
+    expect(new URLSearchParams(window.location.search).get("slice")).toBe(
+      slice,
+    );
+  },
+);

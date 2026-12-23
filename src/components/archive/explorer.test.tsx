@@ -216,6 +216,38 @@ test("a filter's button says what it is set to, not only what it filters", async
   ).toBeTruthy();
 });
 
+test("a section WordPress no longer has is still named by its filter, and can be taken off", async () => {
+  window.history.replaceState(null, "", "/articles?sections=Rabbithole");
+  const user = userEvent.setup();
+  render(<ArticlesPage />);
+  await user.click(
+    await screen.findByRole("button", { name: "Sections: Rabbithole" }),
+  );
+  const gone = await screen.findByRole("menuitemcheckbox", {
+    name: "Rabbithole",
+  });
+  expect(gone.getAttribute("aria-checked")).toBe("true");
+  await user.click(gone);
+  await screen.findByText(/^3 articles/);
+});
+
+test("taking one person of two off the filter moves focus to the other", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/people?people=Ada+Example&people=Ben+Sample",
+  );
+  const user = userEvent.setup();
+  render(<PeoplePage />);
+  const chip = (name: RegExp) => screen.getByRole("button", { name });
+  await screen.findByRole("button", { name: /^Ben Sample, remove/ });
+  chip(/^Ben Sample, remove/).focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() =>
+    expect(document.activeElement).toBe(chip(/^Ada Example, remove/)),
+  );
+});
+
 test("a chart of one series names its count for what it is", async () => {
   window.history.replaceState(null, "", "/articles?view=sections");
   const user = userEvent.setup();
@@ -270,6 +302,10 @@ test("a name searched for says what it matched, and can count that person alone"
   );
   await waitFor(() => expect(caption()).toContain("4 contributions"));
   expect(new URLSearchParams(window.location.search).has("people")).toBe(false);
+  /* the chip pressed is gone, and focus is on the filters rather than lost */
+  expect(document.activeElement).toBe(
+    screen.getByRole("region", { name: "Filters" }),
+  );
 });
 
 test("what a mark counts opens as filters on either table", async () => {

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { DEFAULT_LABELS } from "./labels";
 import {
+  bodyProse,
   creditLines,
   labelOf,
   names,
@@ -71,8 +72,57 @@ test.each([
   ],
   ["7 Orange Crushes", ["7 Orange Crushes"]],
   ["Alexander Andrews", ["Alexander Andrews"]],
+  ["Ada Example&Bo Sample", ["Ada Example", "Bo Sample"]],
+  ["Ada Example& Bo Sample", ["Ada Example", "Bo Sample"]],
+  ["The Q&A Desk", ["The Q&A Desk"]],
+  ["Ada Example Jr.", ["Ada Example Jr"]],
+  ["Ada Example, Jr.", ["Ada Example Jr"]],
+  [
+    "Ada Example, Jr., Bo Sample, III and Cy Placeholder, Sr.",
+    ["Ada Example Jr", "Bo Sample III", "Cy Placeholder Sr"],
+  ],
+  ["Ada Example, Ivy Imagined", ["Ada Example", "Ivy Imagined"]],
 ])("%s", (printed, expected) => {
-  expect(names(printed)).toEqual(expected);
+  expect(names(printed).names).toEqual(expected);
+});
+
+test("a piece that is not read as a name is kept, to be looked at", () => {
+  expect(names("Ada Example and bell sample")).toEqual({
+    names: ["Ada Example"],
+    skipped: ["bell sample"],
+  });
+});
+
+test("a character nobody can see does not make a second person", () => {
+  const html = "<p>Article\u200b by: Ada\u00ad Example\u200b</p>";
+  expect(lines(html)[0]?.names).toEqual(["Ada Example"]);
+  expect(bodyProse(html).paragraphs).toEqual(paragraphs(html));
+});
+
+test.each([
+  [
+    "Article by: Ada Example<br>Photos by: Bo Sample",
+    ["Article by: Ada Example", "Photos by: Bo Sample"],
+  ],
+  [
+    "<em>Article by:<br />\nAda Example<br />\nImage&nbsp;Credits:<br>Bo Sample</em>",
+    ["Article by: Ada Example", "Image Credits: Bo Sample"],
+  ],
+  [
+    "Article by: Ada Example,<br>Bo Sample<br>and Cy Placeholder",
+    ["Article by: Ada Example, Bo Sample and Cy Placeholder"],
+  ],
+])("a line break starts a credit only before one: %s", (html, expected) => {
+  const whole = `<p>${html}</p>`;
+  expect(paragraphs(whole)).toEqual(expected);
+  expect(bodyProse(whole).paragraphs).toEqual(expected);
+});
+
+test("a label typed with two spaces matches the line it was typed for", () => {
+  const found = creditLines(paragraphs("<p>Comic  by: Ada Example</p>"), [
+    { label: "Comic  by", role: "image" },
+  ]);
+  expect(found.map((line) => line.names)).toEqual([["Ada Example"]]);
 });
 
 test("finds lines shaped like credits that no label matched", () => {

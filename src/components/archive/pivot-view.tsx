@@ -10,8 +10,8 @@ import {
 import { ACTION_LABEL, CopyTextButton } from "~/components/copy-button";
 import { Button } from "~/components/ui/button";
 import { amountOf, applyFilters, isPeriod } from "~/lib/credits/stats";
-import { toCsv, toTsv } from "~/lib/csv";
-import { saveFile } from "~/lib/save-file";
+import { toTsv } from "~/lib/csv";
+import { saveCsv } from "~/lib/save-file";
 import { cn } from "~/lib/utils";
 import { useShowsViews, type ViewProps } from "./archive-shell";
 import { COUNTS } from "./chart-config";
@@ -91,8 +91,11 @@ export function PivotView({
 
   const slice =
     opened.open === null ? null : readPivotSlice(opened.open, pivot);
+  /* until views are read, nothing has any to be a cell of */
+  const waiting = config.count === "views" && archive.views.status !== "read";
   /* a link to a cell this pivot does not have, or one the filters emptied */
   const missing =
+    !waiting &&
     opened.open !== null &&
     (slice === null || pivot.members(slice).length === 0);
   useEffect(() => {
@@ -105,8 +108,7 @@ export function PivotView({
     opened.show(pivotKey(next));
   };
 
-  if (config.count === "views" && archive.views.status !== "read")
-    return <ViewsUnavailable views={archive.views} />;
+  if (waiting) return <ViewsUnavailable views={archive.views} />;
   const unseen = noneCounted(
     pivot.grouped.measure,
     pivot.members({ row: null, column: null }),
@@ -116,14 +118,7 @@ export function PivotView({
   const title = pivotTitle(pivot);
   const download = () => {
     const [header, ...body] = pivotMatrix(pivot);
-    saveFile(
-      /* the BOM makes excel read utf-8 */
-      new Blob(["﻿", toCsv(header!, body)], {
-        type: "text/csv;charset=utf-8",
-      }),
-      `pivot-${new Date().toISOString().slice(0, 10)}.csv`,
-      "text/csv",
-    );
+    saveCsv("pivot", header, body);
   };
 
   return (
@@ -548,8 +543,9 @@ function PivotTable({
   const measureName = COUNTS.find((c) => c.id === pivot.grouped.measure)!.label;
 
   return (
-    /* a wide pivot scrolls inside its own box, never the page */
-    <div className="max-w-full overflow-x-auto rounded-lg border">
+    /* a wide pivot scrolls inside its own box, never the page, and is what a
+       cell's star is placed in, or the stars stay behind */
+    <div className="relative max-w-full overflow-x-auto rounded-lg border">
       <table
         ref={table}
         onKeyDown={move}

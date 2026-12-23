@@ -150,3 +150,37 @@ test("a narrow table leaves its lesser columns out of view, never out of a copy"
   );
   width.mockRestore();
 });
+
+test("a page is kept while its rows are redrawn or saved, and left when others are chosen", async () => {
+  const user = userEvent.setup();
+  const people = Array.from({ length: 55 }, (_, i) => ({
+    name: `Invented ${String(i).padStart(2, "0")}`,
+  }));
+  /* each draw hands over a new sorting, as the archive's tables do */
+  const table = (data: { name: string }[], search = "") => (
+    <DataTable
+      csv="invented"
+      columns={[{ accessorKey: "name", header: "Name" }]}
+      sorting={[{ id: "name", desc: false }]}
+      chosenBy={{ search }}
+      data={data}
+    />
+  );
+  const { rerender } = render(table(people));
+  const next = screen.getByRole("button", { name: "Next" });
+  await user.click(next);
+  await user.click(next);
+  expect(screen.getByText("51–55 of 55")).toBeTruthy();
+  /* at the last page there is no next, and the keyboard keeps its place */
+  expect(document.activeElement).toBe(next);
+  expect(next.getAttribute("aria-disabled")).toBe("true");
+  await user.click(next);
+
+  rerender(table(people));
+  expect(screen.getByText("51–55 of 55")).toBeTruthy();
+  /* a save that takes the last page's rows away */
+  rerender(table(people.slice(0, 49)));
+  expect(screen.getByText("26–49 of 49")).toBeTruthy();
+  rerender(table(people.slice(0, 49), "invented"));
+  expect(screen.getByText("1–25 of 49")).toBeTruthy();
+});

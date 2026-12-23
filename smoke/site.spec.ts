@@ -200,4 +200,24 @@ test.describe("signed in", () => {
     await expect(page.getByRole("table")).toContainText("Ada Example");
     await settled(page);
   });
+
+  /* the panel's step in the history is one Astro's router passes over */
+  test("on a phone, Back from another page returns to the panel left open", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/articles");
+    await page.getByRole("button", { name: "Imaginary Bridge Opens" }).click();
+    const panel = page.getByRole("complementary");
+    await panel.getByRole("link", { name: "Riley Real" }).click();
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toHaveText("People");
+
+    await page.goBack();
+    await expect(heading).toHaveText("Articles");
+    await expect(panel).toContainText("Imaginary Bridge Opens");
+    await page.goBack();
+    await expect(panel).toHaveCount(0);
+    await expect(heading).toHaveText("Articles");
+  });
 });

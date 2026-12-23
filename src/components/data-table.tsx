@@ -5,7 +5,6 @@ import {
   getFacetedRowModel,
   getFacetedUniqueValues,
   getFilteredRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
   type Column,
@@ -15,7 +14,7 @@ import {
   type SortingState,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { saveFile } from "~/lib/save-file";
+import { saveCsv } from "~/lib/save-file";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -26,9 +25,15 @@ import {
   DownloadIcon,
   XIcon,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ACTION_LABEL, CopyTextButton } from "~/components/copy-button";
-import { toCsv, toTsv } from "~/lib/csv";
+import { toTsv } from "~/lib/csv";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 import {
@@ -125,6 +130,11 @@ export type TableControls = {
 type Props<T> = {
   columns: ColumnDef<T, unknown>[];
   data: T[];
+  /**
+   * what chose the rows, as a page's filters: a change of it goes back to the
+   * first page, where a change of the rows alone (a save, a reload) does not
+   */
+  chosenBy?: unknown;
   /** the columns offered as a dropdown of the values present */
   facets?: FacetedFilter[];
   /** above the table, at its start: what it shows and how many */
@@ -195,9 +205,12 @@ function useBoxWidth(on: boolean) {
   return [box, width] as const;
 }
 
+const PAGE_SIZE = 25;
+
 export function DataTable<T>({
   columns,
   data,
+  chosenBy,
   facets = [],
   caption,
   empty = "Nothing to show.",
@@ -213,7 +226,9 @@ export function DataTable<T>({
   columnsChanged,
 }: Props<T>) {
   const [unkept, setUnkept] = useState<SortingState>([]);
-  const sorting = kept ?? unkept;
+  /* the same array while it says the same, or every draw sorts afresh */
+  const sort = JSON.stringify(kept ?? unkept);
+  const sorting = useMemo(() => JSON.parse(sort) as SortingState, [sort]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   /* only what someone chose in the Columns menu: `hidden` is a default that
      moves with the width, so it is laid under the choices rather than kept */
@@ -256,41 +271,36 @@ export function DataTable<T>({
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     getFacetedRowModel: getFacetedRowModel(),
     getFacetedUniqueValues: getFacetedUniqueValues(),
-    initialState: { pagination: { pageSize: 25 } },
   });
 
-  /* `getSortedRowModel()` is filtered and sorted but not paginated */
+  /* filtered and sorted, of every page */
+  const sorted = table.getSortedRowModel().rows;
+  /* a page is of one list in one order, so it is held with what made them:
+     another list starts from its first page, and coming back to this one
+     finds it where it was. Never past the last, as when rows go */
+  const list = JSON.stringify([chosenBy, sort, columnFilters]);
+  const [turned, setTurned] = useState({ list, page: 0 });
+  const pages = Math.ceil(sorted.length / PAGE_SIZE);
+  const page =
+    turned.list === list ? Math.max(0, Math.min(turned.page, pages - 1)) : 0;
+  const turnTo = (page: number) => setTurned({ list, page });
+  const first = page * PAGE_SIZE;
+  const rows = sorted.slice(first, first + PAGE_SIZE);
+
   function exportMatrix() {
     const shown = table
       .getAllLeafColumns()
       .filter((column) => picked[column.id] !== false);
-    const rows = table.getSortedRowModel().rows;
     const headers = shown.map(headerOf);
-    const body = rows.map((row) =>
+    const body = sorted.map((row) =>
       /* the accessor's value, not the rendered cell */
       shown.map((column) => row.getValue(column.id)),
     );
 
     return { headers, body };
   }
-
-  function exportCsv() {
-    const { headers, body } = exportMatrix();
-    const day = new Date().toISOString().slice(0, 10);
-    saveFile(
-      /* the BOM makes excel read utf-8 */
-      new Blob(["﻿", toCsv(headers, body)], {
-        type: "text/csv;charset=utf-8",
-      }),
-      `${csv}-${day}.csv`,
-      "text/csv",
-    );
-  }
-
-  const shownRows = table.getFilteredRowModel().rows.length;
 
   const own: TableControls = {
     columns: (
@@ -336,14 +346,17 @@ export function DataTable<T>({
           what="the table, to paste into a sheet"
           icon={ClipboardCopyIcon}
           failed="Download the CSV instead."
-          disabled={shownRows === 0}
+          disabled={sorted.length === 0}
         />
         <Button
           variant="outline"
           className="bg-background"
           title="Download CSV"
-          onClick={exportCsv}
-          disabled={shownRows === 0}
+          onClick={() => {
+            const { headers, body } = exportMatrix();
+            saveCsv(csv, headers, body);
+          }}
+          disabled={sorted.length === 0}
         >
           <DownloadIcon />
           <span className={ACTION_LABEL}>Download CSV</span>
@@ -439,7 +452,6 @@ export function DataTable<T>({
       </div>
     );
 
-  const { pageIndex, pageSize } = table.getState().pagination;
   return (
     <div className="space-y-3">
       {placed}
@@ -465,7 +477,7 @@ export function DataTable<T>({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length === 0 ? (
+            {rows.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell
                   colSpan={table.getVisibleLeafColumns().length}
@@ -475,7 +487,7 @@ export function DataTable<T>({
                 </TableCell>
               </TableRow>
             ) : (
-              table.getRowModel().rows.map((row) => (
+              rows.map((row) => (
                 <TableRow
                   key={row.id}
                   data-state={selected?.(row.original) ? "selected" : undefined}
@@ -495,24 +507,26 @@ export function DataTable<T>({
         </Table>
       </div>
 
-      {table.getPageCount() > 1 && (
+      {/* neither button lets go of focus where there is no further to go */}
+      {pages > 1 && (
         <div className="text-muted-foreground flex items-center justify-between gap-2 text-sm">
           <span className="tabular-nums">
-            {pageIndex * pageSize + 1}–
-            {Math.min((pageIndex + 1) * pageSize, shownRows)} of {shownRows}
+            {first + 1}–{first + rows.length} of {sorted.length}
           </span>
           <div className="flex gap-2">
             <Button
               variant="outline"
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
+              onClick={() => turnTo(page - 1)}
+              disabled={page === 0}
+              focusableWhenDisabled
             >
               Previous
             </Button>
             <Button
               variant="outline"
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
+              onClick={() => turnTo(page + 1)}
+              disabled={page === pages - 1}
+              focusableWhenDisabled
             >
               Next
             </Button>

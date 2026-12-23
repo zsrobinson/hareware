@@ -4,7 +4,7 @@
   tests build it the same way; ./load is where the reading happens.
 */
 
-import { ROLES, type Label, type Role } from "./labels";
+import { ROLE_NAMES, ROLES, type Label, type Role } from "./labels";
 import { countWords } from "~/lib/get-word-count";
 import {
   creditLines,
@@ -65,7 +65,9 @@ export const PROBLEM_KINDS = {
   "no-colon": "Credit line without a colon",
   unparsed: "Credit line with no name",
   "odd-name": "Name reads like a sentence",
+  skipped: "Not read as a name",
   "pen-name-again": "Pen name used before",
+  "pen-name-gone": "Pen name no longer printed",
   uncategorized: "No section",
 } as const;
 export type ProblemKind = keyof typeof PROBLEM_KINDS;
@@ -190,14 +192,16 @@ export function buildArchive(input: {
     const section =
       post.categoryIds.map((id) => categories.get(id)).find(Boolean) ??
       UNCATEGORIZED;
+    const lines = creditLines(post.paragraphs, labels);
+    const rows = byPost.get(post.id) ?? [];
     const credits = resolve(
-      creditLines(post.paragraphs, labels).map((line) => ({
+      lines.map((line) => ({
         role: line.role,
         label: line.label,
         printed: line.printed,
         bylines: line.names,
       })),
-      byPost.get(post.id) ?? [],
+      rows,
     );
 
     return {
@@ -211,14 +215,22 @@ export function buildArchive(input: {
         countWords(creditParagraphs(post.prose.paragraphs, labels).join(" ")),
       views: { status: "unavailable" },
       credits,
-      problems: problemsOf(
-        post.id,
-        section,
-        credits,
-        unrecognisedLines(post.paragraphs, labels),
-        answered,
-        post.publishedAt,
-      ),
+      problems: [
+        ...problemsOf(
+          post.id,
+          section,
+          credits,
+          unrecognisedLines(post.paragraphs, labels),
+          answered,
+          post.publishedAt,
+        ),
+        /* a line with no name at all is a problem of its own */
+        ...lines
+          .filter((line) => line.names.length > 0)
+          .flatMap((line) => line.skipped)
+          .map((detail) => ({ kind: "skipped" as const, detail })),
+        ...unprinted(rows, credits),
+      ],
       ...(ignoredPosts.has(post.id)
         ? { ignored: ignoredPosts.get(post.id) }
         : {}),
@@ -301,6 +313,33 @@ function resolve(
   }
 
   return credits;
+}
+
+/**
+ * This article's rows for a byline it does not print, as when its spelling
+ * was corrected in WordPress: whoever the row names has lost the credit, and
+ * the new spelling counts as somebody else.
+ */
+function unprinted(
+  rows: Override[],
+  credits: Credit[],
+): ArchiveArticle["problems"] {
+  return rows
+    .filter(
+      ({ byline, role, realName }) =>
+        byline &&
+        /* "not a pen name here" took no credit from anyone */
+        !same(byline, realName) &&
+        !credits.some(
+          (c) =>
+            (role === null || c.role === role) &&
+            c.bylines.some((b) => same(b, byline)),
+        ),
+    )
+    .map(({ byline, role, realName }) => ({
+      kind: "pen-name-gone",
+      detail: `“${byline}” counts as ${realName}, but no ${role ? `${ROLE_NAMES[role].toLowerCase()} ` : ""}credit prints it`,
+    }));
 }
 
 function problemsOf(
@@ -537,9 +576,16 @@ function distance(a: string, b: string, limit: number) {
 export function similarNames(archive: Archive): SimilarNames[] {
   const counts = new Map<string, number>();
   for (const article of archive.articles)
-    for (const credit of article.credits)
-      for (const c of credit.contributors)
-        counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
+    for (const role of ROLES) {
+      /* someone named twice in one role made one contribution (./person) */
+      const credited = new Set(
+        article.credits
+          .filter((credit) => credit.role === role)
+          .flatMap((credit) => credit.contributors.map((c) => c.name)),
+      );
+      for (const name of credited)
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
 
   const named = [...counts.keys()]
     .map((name) => ({ name, folded: fold(name) }))

@@ -126,6 +126,8 @@ export function Freshness({
         className={cn(compact && warn)}
         onClick={onRefresh}
         disabled={checking}
+        /* or focus is lost to the page while it reads */
+        focusableWhenDisabled
         aria-label={label}
         title={compact ? `${status} · ${label}` : label}
       >

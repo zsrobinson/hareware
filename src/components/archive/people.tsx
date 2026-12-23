@@ -22,6 +22,7 @@ import { Choice } from "./choice";
 import { ExplorerPage, type TableViewProps } from "./explorer";
 import { ViewHeading } from "./view-heading";
 import { formatDate, formatMonth } from "./dates";
+import { chosenArticles } from "./filter-words";
 import { isRolling, periodNamed, PRESETS, type FilterState } from "./filters";
 import {
   articleHref,
@@ -178,8 +179,16 @@ const DROP = ["other", "sections", "roles", "first", "last", "image", "writer"];
  * 3 months". Empty when only a role is chosen, which the count's breakdown
  * names, and when nothing is
  */
-function scopeOf({ sections, preset, from, to }: FilterState): string {
+function scopeOf({
+  articles,
+  sections,
+  preset,
+  from,
+  to,
+}: FilterState): string {
   const parts: string[] = [];
+  /* a mark's own few, which may leave out others of theirs on these dates */
+  if (articles.length > 0) parts.push(`on the ${chosenArticles(articles)}`);
   if (sections.length > 0)
     parts.push(
       sections.length <= 2
@@ -268,7 +277,8 @@ function People({
   const narrowed =
     Boolean(filters.from || filters.to) ||
     filters.sections.length > 0 ||
-    filters.roles.length > 0;
+    filters.roles.length > 0 ||
+    filterState.articles.length > 0;
 
   const show = (
     <Choice
@@ -291,6 +301,7 @@ function People({
       <DataTable
         columns={columns}
         data={rows}
+        chosenBy={[filters, only, minimum]}
         empty="Nobody matches these filters."
         csv="people"
         sorting={sorting}

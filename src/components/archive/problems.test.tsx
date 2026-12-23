@@ -43,7 +43,12 @@ beforeEach(() => {
   };
   const sheet = {
     status: "read",
-    overrides: [mask("First Mask"), mask("Second Mask")],
+    overrides: [
+      mask("First Mask"),
+      mask("Second Mask"),
+      /* said before the article's spelling was corrected */
+      { ...mask("Secnod Mask"), postId: 2 },
+    ],
     unscoped: [],
     ignored: [],
     labels: null,
@@ -89,6 +94,20 @@ test("a pen name said for someone is not a new name when printed again", async (
     .getAllByRole("listitem")
     .map((item) => item.querySelector("a")?.textContent);
   expect(names).toEqual(["Ida Imager"]);
+});
+
+test("a pen name its article no longer prints links to where it is put right", async () => {
+  window.history.replaceState(null, "", "/problems");
+  render(<ProblemsPage />);
+  const problem = (
+    await screen.findByText(
+      "“Secnod Mask” counts as Riley Example, but no writing credit prints it",
+    )
+  ).closest("li")!;
+  const link = (name: string) =>
+    within(problem).getByRole("link", { name }).getAttribute("href");
+  expect(link("Say who")).toMatch(/^\/articles\?.*open=2/);
+  expect(link("Remove the old one")).toBe("/settings");
 });
 
 test("a role in a link to Problems is dropped, since every role counts there", async () => {

@@ -482,19 +482,21 @@ export function differenceOf(pivot: Pivot, row: string | null) {
     : { by: now.count - then.count, points: false };
 }
 
-/** "+4", or for shares "+5 pts", to `digits` places of a point */
-export function differenceText(pivot: Pivot, row: string | null, digits = 0) {
+/** "+4", or for shares "+5 pts" */
+export function differenceText(pivot: Pivot, row: string | null) {
   const { by, points } = differenceOf(pivot, row);
-  return signed(by, points, points ? digits : 0);
+  return signed(by, points);
 }
 
 /**
- * The pivot as rows of text, as it reads: its header, a row each, and the
- * totals, for a CSV or a paste into a sheet. Shares keep one decimal, and a
- * cell none of whose views could be read, or nobody could be in, is blank,
- * never 0.
+ * The pivot as rows of cells, as it reads: its header, a row each, and the
+ * totals, for a CSV or a paste into a sheet. Shares keep one decimal, a
+ * difference is a plain number to sum or sort by, and a cell none of whose
+ * views could be read, or nobody could be in, is blank, never 0.
  */
-export function pivotMatrix(pivot: Pivot): string[][] {
+export function pivotMatrix(
+  pivot: Pivot,
+): [header: string[], ...body: (string | number)[][]] {
   const text = (slice: PivotSlice) => {
     if (!pivot.possible(slice)) return "";
     const { count, share, average } = cellValue(pivot, slice);
@@ -541,6 +543,7 @@ export function pivotMatrix(pivot: Pivot): string[][] {
           },
         }
       : null;
+  const inPoints = pivot.config.values !== "number";
   const valueColumns = [
     ...pivot.columns.map((c) => ({
       label: c.label,
@@ -549,8 +552,12 @@ export function pivotMatrix(pivot: Pivot): string[][] {
     })),
     pivot.ranges
       ? {
-          label: "Difference",
-          cell: (row: string | null) => differenceText(pivot, row, 1),
+          label: inPoints ? "Difference (pts)" : "Difference",
+          cell: (row: string | null) => {
+            const { by, points } = differenceOf(pivot, row);
+            /* the total's is of the counts the shares are of, not points */
+            return points === inPoints ? Number(by.toFixed(1)) : "";
+          },
           beside: null,
         }
       : {
@@ -562,7 +569,7 @@ export function pivotMatrix(pivot: Pivot): string[][] {
   const header = [
     dimensionName(pivot.config.rows),
     ...valueColumns.flatMap((c) => [
-      c.label === "Difference" ? c.label : named(c.label),
+      named(c.label),
       ...(c.beside?.header ?? []),
     ]),
     ...(beside ? ["Per article"] : []),

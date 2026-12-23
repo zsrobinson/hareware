@@ -99,15 +99,11 @@ function readEntryContent(document: Document) {
   // nodes), which makes getTaggedText emit redundant typeface tags
   document.querySelector(".entry-content")?.normalize();
 
-  document
-    .querySelector(".entry-content")
-    ?.querySelectorAll("*")
-    .forEach((el) => {
-      // remove all empty elements inside of the posts
-      if (el.innerHTML.trim() === "" && el.tagName !== "BR") {
-        el.remove();
-      }
-    });
+  /* empty elements go, leaving any space they held: an italic space still
+     separates two words */
+  for (const el of document.querySelectorAll(".entry-content *"))
+    if (el.innerHTML.trim() === "" && el.tagName !== "BR")
+      el.replaceWith(el.textContent);
 
   const { byline, imageCredit } = readCredits(
     [...document.querySelectorAll(".entry-content p")].filter((el) =>
@@ -119,7 +115,7 @@ function readEntryContent(document: Document) {
     ...document.querySelectorAll(
       ".entry-content p, .entry-content h2, .entry-content h3, .entry-content ol, .entry-content ul",
     ),
-  ].filter((el) => el.innerHTML !== "");
+  ].filter((el) => el.innerHTML.trim() !== "");
 
   /* the credits sit in the body as ordinary paragraphs, so the pass that reads
      them out is the one that takes them off, whether or not they name anyone */

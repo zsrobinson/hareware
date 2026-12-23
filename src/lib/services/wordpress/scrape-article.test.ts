@@ -129,3 +129,10 @@ test("who formatted it is not who made the image", () => {
     ),
   ).toMatchObject({ author: "Ada Example", imageCredits: undefined });
 });
+
+test("a space in italics still separates two words", () => {
+  expect(
+    read("<p><strong>Senior:</strong><em> </em>Bad Back</p><p><em> </em></p>")
+      .text,
+  ).toEqual(["Senior: Bad Back"]);
+});

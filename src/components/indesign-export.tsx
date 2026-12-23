@@ -39,7 +39,8 @@ export function InDesignExport() {
   const { params, typed, reading, article, error } = useArticleFromAddress();
 
   return (
-    <div className="space-y-6">
+    /* the list stands as far off as it does on Instagram Posts */
+    <div className={article ? "space-y-6" : "space-y-8"}>
       <ArticleLink
         action="/magazine"
         verb="Load article"

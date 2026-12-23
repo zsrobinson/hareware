@@ -24,7 +24,8 @@ import { PeoplePage } from "./people";
 const post = (id: number, title: string, writer: string) => ({
   id,
   title,
-  publishedAt: `2026-10-0${id}T12:00:00Z`,
+  /* recent on whatever day this runs: the pages open on the last three months */
+  publishedAt: new Date(Date.now() - id * 24 * 60 * 60_000).toISOString(),
   link: `https://example.com/${id}`,
   categoryIds: [],
   paragraphs: ["Some text.", `Article by: ${writer}`],

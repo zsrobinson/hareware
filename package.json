@@ -6,11 +6,11 @@
   },
   "version": "0.0.1",
   "scripts": {
-    "postinstall": "wrangler types",
+    "postinstall": "npm run types",
     "dev": "astro dev",
     "start": "astro dev",
     "build": "astro check && astro build",
-    "types": "wrangler types",
+    "types": "wrangler types && astro sync",
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -22,7 +22,8 @@
     "reminders:send": "vitest run --config vitest.live.config.ts --reporter=verbose --disable-console-intercept",
     "preview": "astro preview",
     "deploy": "astro build && wrangler deploy",
-    "astro": "astro"
+    "astro": "astro",
+    "smoke": "astro build && playwright test"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.11",

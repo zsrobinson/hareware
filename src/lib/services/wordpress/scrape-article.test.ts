@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { DEFAULT_LABELS } from "~/lib/credits/labels";
-import { fromPost, scrapeArticle } from "./scrape-article";
+import { toArticleSlug } from "./article-url";
+import { fromPost, scrapeArticle, scrapeArticles } from "./scrape-article";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -161,4 +162,28 @@ test("names what holds text the article's own blocks do not", () => {
   );
   expect(body).toHaveLength(2);
   expect(leftOut).toEqual(["figcaption", "cite"]);
+});
+
+test("an article is found by its link however the link is written", async () => {
+  /* WordPress matches a slug in any case and answers with its own */
+  const fetch = vi.fn(async () =>
+    Response.json(
+      ["an-invented-headline", "caf%c3%a9-turtle"].map((slug) => ({
+        slug,
+        title: { rendered: slug },
+        content: { rendered: "<p>Body.</p>" },
+        date: "2026-09-05T12:00:00",
+        link: `https://theumdhare.com/2026/09/05/${slug}/`,
+      })),
+    ),
+  );
+  vi.stubGlobal("fetch", fetch);
+
+  const slugs = [
+    "https://theumdhare.com/2026/09/05/An-Invented-Headline/",
+    "https://theumdhare.com/2026/09/05/caf%C3%A9-turtle/",
+    "https://theumdhare.com/2026/09/05/caf\u00e9-turtle/",
+  ].map(toArticleSlug);
+  const found = await scrapeArticles(slugs);
+  expect(slugs.map((slug) => found.has(slug))).toEqual([true, true, true]);
 });

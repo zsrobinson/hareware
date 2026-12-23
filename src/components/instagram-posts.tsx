@@ -4,7 +4,6 @@
   article or the recent list itself.
 */
 
-import { createElement, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import {
   SLIDE_IMAGE_WIDTH,
@@ -18,17 +17,20 @@ import { RecentArticles } from "./recent-articles";
 import { buttonVariants } from "./ui/button";
 import { useArticleFromAddress } from "./use-article";
 
-/** the article's body elements as react ones, so the content slide can
-    show and hide them one by one */
-function bodyNodes(body: Element[]): ReactNode[] {
-  return body.map((element, index) =>
-    createElement(element.tagName.toLowerCase(), {
-      key: index,
+/** the article's body elements as react ones, so the content slide can show
+    and hide them one by one; whole, as a list's tag says how it is numbered */
+const bodyNodes = (body: Element[]) =>
+  body.map((element, index) => (
+    <div
+      key={index}
       /* scrubbed when the article was read */
-      dangerouslySetInnerHTML: { __html: element.innerHTML },
-    }),
-  );
-}
+      dangerouslySetInnerHTML={{ __html: element.outerHTML }}
+    />
+  ));
+
+/* a credit is plain text, and the byline boxes hold html, as a <br> may be
+   typed in them */
+const typedAs = (credit = "") => credit.replaceAll("<", "&lt;");
 
 export function InstagramPosts() {
   const { params, typed, reading, article, error } = useArticleFromAddress();
@@ -46,8 +48,8 @@ export function InstagramPosts() {
     return (
       <GeneratePage
         defaultTitle={article.title}
-        defaultArticleByline={article.author ?? ""}
-        defaultImageByline={article.imageCredits ?? ""}
+        defaultArticleByline={typedAs(article.author)}
+        defaultImageByline={typedAs(article.imageCredits)}
         imageURI={toSizedImage(article.image, SLIDE_IMAGE_WIDTH)}
         linkBar={bar}
       >

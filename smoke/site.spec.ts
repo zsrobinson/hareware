@@ -5,7 +5,7 @@
 */
 
 import { readdirSync, readFileSync } from "node:fs";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, PHOTO, test } from "./network";
 
 /* read off the build, so a page added later is covered without a line here */
@@ -89,6 +89,76 @@ test("Instagram Posts makes images of an article's slides", async ({
     };
   }, PHOTO);
   expect(saved).toEqual({ width: 4 * 384, photo: true });
+});
+
+/* what only a stylesheet or the renderer decides, so no unit test sees it */
+test("a slide keeps a list's numbers, its logo in the middle without a credit, and says a picture is missing", async ({
+  page,
+}) => {
+  await page.route("**/api/wordpress/**", (route) =>
+    route.fulfill({
+      json: [
+        {
+          title: { rendered: "Invented List" },
+          content: {
+            rendered: `<p>Article by: Ada Example</p><p>First.</p><ol start="3"><li>Three</li></ol><ol style="list-style-type:upper-alpha"><li>A</li></ol><ul><li>Bullet</li></ul>`,
+          },
+          date: "2026-01-05T12:00:00",
+          link: "https://theumdhare.com/2026/01/05/invented-list/",
+          jetpack_featured_media_url:
+            "https://theumdhare.com/wp-content/uploads/invented.png",
+        },
+      ],
+    }),
+  );
+  await page.route("**/wp-content/uploads/**", (route) => route.abort());
+  await page.goto("/generate?article=invented-list");
+
+  const content = page.getByRole("figure", { name: "Content slide" });
+  await expect(content.locator("ol").first()).toHaveCSS(
+    "list-style-type",
+    "decimal",
+  );
+  await expect(content.locator("ol").first()).toHaveAttribute("start", "3");
+  await expect(content.locator("ol").last()).toHaveCSS(
+    "list-style-type",
+    "upper-alpha",
+  );
+  await expect(content.locator("ul")).toHaveCSS("list-style-type", "disc");
+  await page.getByRole("button", { name: "Later paragraph" }).click();
+  await expect(content.getByText("First.")).toBeHidden();
+  await expect(content.getByText("Three")).toBeVisible();
+
+  const middle = async (of: Locator) => {
+    const box = (await of.boundingBox())!;
+    return box.x + box.width / 2;
+  };
+  const title = page.getByRole("figure", { name: "Title slide" });
+  expect(
+    Math.abs(
+      (await middle(title.locator('img[src="/hare-logo.webp"]'))) -
+        (await middle(title)),
+    ),
+  ).toBeLessThan(2);
+
+  await expect(page.getByRole("alert")).toContainText("A picture didn't load");
+});
+
+test("a custom post crops its picture to fit", async ({ page }) => {
+  await page.goto("/custom");
+  await page.getByLabel("Title").fill("Invented");
+  await page.locator("#image").setInputFiles({
+    name: "square.svg",
+    mimeType: "image/svg+xml",
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"/>',
+    ),
+  });
+  await expect(page.locator("form img")).toBeVisible();
+  await page.getByRole("button", { name: "Make slides" }).click();
+  await expect(
+    page.getByRole("figure", { name: "Title slide" }).locator("img").first(),
+  ).toHaveCSS("object-fit", "cover");
 });
 
 /* a read that fails is asked again before the page says so, which is after

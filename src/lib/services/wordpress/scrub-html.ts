@@ -117,7 +117,12 @@ const ALLOWED_ATTRIBUTES = new Set([
   "rowspan",
   "datetime",
   "cite",
+  "start",
+  "reversed",
 ]);
+
+/** the one style kept: a list numbered in letters, as a quiz's answers are */
+const LIST_STYLE = /^list-style-type:\s*[a-z-]+;?$/;
 
 /*
   what may begin an href or src. anything with a scheme must have one of ours;
@@ -230,9 +235,10 @@ export function scrub<T>(root: T): T {
       const attribute = name.toLowerCase();
 
       const keep =
-        ALLOWED_ATTRIBUTES.has(attribute) &&
-        !attribute.startsWith("on") &&
-        (!URL_ATTRIBUTES.has(attribute) || safeUrls(attribute, value));
+        (ALLOWED_ATTRIBUTES.has(attribute) &&
+          !attribute.startsWith("on") &&
+          (!URL_ATTRIBUTES.has(attribute) || safeUrls(attribute, value))) ||
+        (attribute === "style" && LIST_STYLE.test(value));
 
       if (!keep) element.removeAttribute(name);
     }

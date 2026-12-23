@@ -98,8 +98,21 @@ export function paragraphs(html: string): string[] {
     .filter((text) => text && text.length <= MAX_CREDIT_LENGTH);
 }
 
-/* the elements whose text is prose: the blocks the Word Counter counts */
-const PROSE = new Set(["P", "H2", "H3", "LI"]);
+/* the elements whose text is prose: the blocks the Word Counter counts, but
+   for tables, which WordPress frames as figures, and quotes in no paragraph */
+const PROSE = new Set([
+  "P",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "LI",
+  "DT",
+  "DD",
+  "PRE",
+]);
 /* not the article's prose, whatever paragraphs they hold: captions, the
    classic editor's and the block editor's, and what a figure frames (an
    image, a pull quote repeating the text, a table) or an embed shows */

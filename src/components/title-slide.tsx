@@ -83,7 +83,7 @@ export function TitleSlide({
           alt=""
           // photon allows cors, so the png renderer can reuse the cached image
           crossOrigin={imageURI.startsWith("data:") ? undefined : "anonymous"}
-          className="bg-secondary aspect-video w-full"
+          className="bg-secondary aspect-video w-full object-cover"
         />
       ) : (
         <div className="bg-secondary aspect-video w-full" />
@@ -102,38 +102,31 @@ export function TitleSlide({
           />
 
           <div className="flex w-full items-center gap-2">
-            {state.articleByline && (
-              <div
-                className="flex basis-1/2 flex-col text-center leading-[1.15]"
-                style={{
-                  color: state.textColor,
-                  fontSize: state.bylineSize + "px",
-                }}
-              >
-                <span>Article by</span>
-                <span
-                  dangerouslySetInnerHTML={{ __html: state.articleByline }}
-                />
-              </div>
-            )}
-
+            <Credit made="Article by" by={state.articleByline} />
             <img src="/hare-logo.webp" alt="" className="h-14 w-14" />
-
-            {state.imageByline && (
-              <div
-                className="flex basis-1/2 flex-col text-center leading-[1.15]"
-                style={{
-                  color: state.textColor,
-                  fontSize: state.bylineSize + "px",
-                }}
-              >
-                <span>Image by</span>
-                <span dangerouslySetInnerHTML={{ __html: state.imageByline }} />
-              </div>
-            )}
+            <Credit made="Image by" by={state.imageByline} />
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** a byline beside the logo; its column stays without one, so the logo is
+    still in the middle */
+function Credit({ made, by }: { made: string; by: string }) {
+  const { textColor, bylineSize } = useLayoutState();
+  return (
+    <div
+      className="flex basis-1/2 flex-col text-center leading-[1.15]"
+      style={{ color: textColor, fontSize: bylineSize + "px" }}
+    >
+      {by && (
+        <>
+          <span>{made}</span>
+          <span dangerouslySetInnerHTML={{ __html: by }} />
+        </>
+      )}
     </div>
   );
 }

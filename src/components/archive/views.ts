@@ -41,6 +41,11 @@ export const COLUMNS = {
 /** what a page counts, and so which page a view is on */
 export type Source = keyof typeof COLUMNS;
 
+export const PAGE_NAMES: Record<Source, string> = {
+  articles: "Articles",
+  people: "People",
+};
+
 export type ColumnId<S extends Source = Source> = (typeof COLUMNS)[S][number];
 
 export const COLUMN_NAMES: Record<ColumnId, string> = {

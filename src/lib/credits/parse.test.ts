@@ -72,13 +72,7 @@ test.each([
   ["7 Orange Crushes", ["7 Orange Crushes"]],
   ["Alexander Andrews", ["Alexander Andrews"]],
 ])("%s", (printed, expected) => {
-  expect(names(printed).names).toEqual(expected);
-});
-
-test("keeps what it set aside, so a page can show it", () => {
-  expect(names("Testudo, as told to Seth Buus").asides).toEqual([
-    "Testudo, as told to",
-  ]);
+  expect(names(printed)).toEqual(expected);
 });
 
 test("finds lines shaped like credits that no label matched", () => {

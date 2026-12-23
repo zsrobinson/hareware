@@ -14,10 +14,10 @@
  * them set and starts working the moment they appear. Nothing here throws.
  *
  * Settings that are not secret — the duty roster's role ids, the reminder
- * hour, HareWare's own origin — are constants in
- * `~/lib/automations/config`, not variables. They change about once a year and a
- * one-line pull request is a cheaper way to change them than a store nobody
- * remembers exists.
+ * hour, HareWare's own origin — are constants in `~/lib/automations/config` and
+ * `~/lib/services/discord/config`, not variables. They change about once a year
+ * and a one-line pull request is a cheaper way to change them than a store
+ * nobody remembers exists.
  */
 interface HareWareEnv {
   /* ---- bindings ---------------------------------------------------------- */
@@ -133,9 +133,8 @@ interface HareWareEnv {
 
 /*
   `Env` is what a worker handler is handed; `Cloudflare.Env` is what
-  `cloudflare:workers` types its `env` export as. astro v6 removed
-  `locals.runtime.env` — the getter now exists only to throw — so routes read
-  the module, and both names have to carry these
+  `cloudflare:workers` types its `env` export as, which the routes read. both
+  names have to carry these
 */
 interface Env extends HareWareEnv {}
 

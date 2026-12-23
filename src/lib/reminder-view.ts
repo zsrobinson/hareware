@@ -10,7 +10,7 @@ import { easternLabel, planSocialPing } from "~/lib/automations/social";
 import { easternInstant, easternNow } from "~/lib/eastern";
 import { faces } from "~/lib/faces";
 import { recent, type Row } from "~/lib/log";
-import { ROLE_NAMES } from "~/lib/services/discord/config";
+import { roleName } from "~/lib/services/discord/config";
 
 /** what the Social Reminder page draws, already in words */
 export type ReminderView = {
@@ -79,7 +79,7 @@ export async function reminderView(): Promise<ReminderView> {
       plan.status === "ready"
         ? {
             at: easternLabel(nextRun),
-            pings: `@${ROLE_NAMES[plan.roleId] ?? plan.weekday}`,
+            pings: `@${roleName(plan.roleId) ?? plan.weekday}`,
             since: easternLabel(plan.since),
             articles: plan.articles.map((article) => ({
               title: article.title,

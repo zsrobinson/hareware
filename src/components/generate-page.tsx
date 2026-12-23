@@ -6,10 +6,10 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { LoaderCircleIcon } from "lucide-react";
 import { useLayoutState } from "~/lib/layout-state";
 import { ContentSlide } from "./content-slide";
 import { FitWidth } from "./fit-width";
-import { LoaderCircle } from "./loader-circle";
 import { OptionsForm } from "./options-form";
 import { TitleSlide } from "./title-slide";
 
@@ -203,7 +203,7 @@ function Slide({
                   </span>
                 ) : (
                   <>
-                    <LoaderCircle className="animate-spin" />
+                    <LoaderCircleIcon className="animate-spin" />
                     Rendering
                   </>
                 )}

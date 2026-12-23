@@ -39,7 +39,7 @@ function run(early: Early, search: string): string[] {
    page would send every request twice */
 test("an article page starts exactly the request its island makes", () => {
   const slug = "testudo-learns-to-swim";
-  expect(run("article", `?article=${slug}`)).toEqual([article(slug)]);
+  expect(run("article-or-recent", `?article=${slug}`)).toEqual([article(slug)]);
   expect(article(slug)).toMatch(/^\/api\/wordpress\/wp\/v2\/posts\?/);
   expect(takeEarly(article(slug))).toBeDefined();
   expect(takeEarly(article(slug))).toBeUndefined();
@@ -59,7 +59,7 @@ test("the landing starts the recent list for the page the island shows", () => {
 test("a pasted link is left to the island, which reads it more carefully", () => {
   expect(
     run(
-      "article",
+      "article-or-recent",
       "?article=https%3A%2F%2Ftheumdhare.com%2F2026%2F11%2F05%2Fx%2F",
     ),
   ).toEqual([]);
@@ -75,7 +75,7 @@ test("the newsletter and the gated pages start their one request", () => {
    never took (it already had the answer) must not be served as new later */
 test("a request sent early is not taken once it is old", () => {
   vi.useFakeTimers();
-  run("article", "?article=testudo-learns-to-swim");
+  run("article-or-recent", "?article=testudo-learns-to-swim");
   vi.advanceTimersByTime(EARLY_FOR_MS);
   expect(takeEarly(article("testudo-learns-to-swim"))).toBeUndefined();
 });

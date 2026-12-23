@@ -152,15 +152,12 @@ export function useSlot(id: string): HTMLElement | null {
 export function SidePanel({
   title,
   onClose,
-  actions,
   back,
   restoreFocus,
   children,
 }: {
   title: ReactNode;
   onClose: () => void;
-  /** beside the title, before the close button (Reset, …) */
-  actions?: ReactNode;
   /** the phone's back link, e.g. "All people" */
   back: string;
   /** where focus goes on closing if the opener is gone from the page, as
@@ -202,7 +199,6 @@ export function SidePanel({
         >
           {title}
         </h2>
-        {actions}
         <Button
           variant="ghost"
           size="icon"

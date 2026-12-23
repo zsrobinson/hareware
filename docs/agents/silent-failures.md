@@ -125,9 +125,6 @@ issued straight afterwards is often served by the previous version, which reads
 exactly like the change not working. Poll until the response proves the new code
 is live before concluding anything about it.
 
-**`locals.runtime.env` was removed in Astro v6.** Its getter now exists only to
-throw. Read `import { env } from "cloudflare:workers"` instead.
-
 **A page that is not prerendered is the 404 page in production.** Only `/api/*`
 and `/auth/*` reach the Worker (`run_worker_first`); anything else the asset
 server answers from files, and a page with no file gets `404.html`. Under
@@ -159,13 +156,14 @@ nowhere else. Every variable the code reads belongs in `HareWareEnv` in
 
 ## Testing against the real thing
 
-`#instagram-posting` is the club's real channel, and the channel ids are compiled into `src/lib/automations/config.ts` rather than
-supplied per environment — so a local run with no other setting posts to them
-for real. Messages can be deleted; the pings they send cannot be taken back.
+`#instagram-posting` is the club's real channel, and the channel ids are
+compiled into `src/lib/automations/config.ts` rather than supplied per
+environment — so a local run with no other setting posts to them for real.
+Messages can be deleted; the pings they send cannot be taken back.
 
 Set `REMINDERS_TEST_CHANNEL` in `.dev.vars` before running anything that posts.
 
-Against production, `POST /api/automations/run?dry=1` reports what each reminder
+Against production, `POST /api/automations/run?dry=1` reports what the reminder
 would post without posting it, and `?silent=1` posts without notifying. Neither
 `REMINDERS_DRY_RUN` nor `REMINDERS_NO_PING` is set in production, deliberately,
 so that the real 8am run works — which means an unqualified manual trigger is a

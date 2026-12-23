@@ -3,8 +3,8 @@
   one wording across the tools.
 */
 
+import { LoaderCircleIcon } from "lucide-react";
 import { Throttled } from "~/lib/services/wordpress/request";
-import { LoaderCircle } from "./loader-circle";
 import { Button } from "./ui/button";
 
 /** "Reading the article…", with the spinner */
@@ -14,7 +14,7 @@ export function Reading({ children }: { children: React.ReactNode }) {
       className="text-muted-foreground flex items-center gap-2 text-sm"
       role="status"
     >
-      <LoaderCircle className="size-4 animate-spin" />
+      <LoaderCircleIcon className="size-4 animate-spin" />
       {children}
     </p>
   );

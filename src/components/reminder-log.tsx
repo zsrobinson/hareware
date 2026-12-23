@@ -49,7 +49,6 @@ const SOURCES: Record<Row["source"], string> = {
   cron: "Schedule",
   manual: "Manual",
   button: "Someone",
-  command: "Someone",
 };
 
 export function ReminderLog({
@@ -116,7 +115,6 @@ export function ReminderLog({
       columns={columns}
       data={rows}
       facets={[{ id: "outcome", label: "Outcome" }]}
-      searchable={false}
       empty="Nothing recorded yet."
       /* who did it matters least, and a phone has no room for it */
       hidden={phone ? ["who"] : []}

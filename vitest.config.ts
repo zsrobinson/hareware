@@ -1,8 +1,8 @@
 import { defineConfig } from "vitest/config";
 
 /*
-  unit tests only: everything here runs from a fresh clone with no secrets, no
-  network and no notion. the live sender that actually posts to discord is
+  unit tests only: everything here runs from a fresh clone with no secrets and
+  no network. the live sender that actually posts to discord is
   opt-in through vitest.live.config.ts — see `npm run reminders:send`
 */
 export default defineConfig({

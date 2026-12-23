@@ -2,7 +2,7 @@
 
 import type { Invocation, Row } from "./db/schema";
 
-export type { Invocation, Row };
+export type { Row };
 
 /*
   Plain D1 statements rather than drizzle's query builder: the builder cost

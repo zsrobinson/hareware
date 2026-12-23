@@ -19,9 +19,10 @@ import { cn } from "~/lib/utils";
   A page's views as one row of tabs, whatever the width: on a laptop the
   views that do not fit fold into "N more" at the end, before the `+` that
   adds one, which is always shown; a touch screen swipes the row instead.
-  The chosen view is always in the row, with a dot while edited; the one view menu stays beside `+`; swapped in for the last that fits where it would be folded, so the
-  row never wraps or moves the page under it, and a panel opening only
-  folds more of it.
+  The chosen view is always in the row, with a dot while edited, swapped in
+  for the last that fits where it would be folded; its menu stays beside the
+  `+`. So the row never wraps or moves the page under it, and a panel opening
+  only folds more of it.
 */
 
 export type Tab = { id: string; label: string; icon: LucideIcon };
@@ -110,7 +111,6 @@ export function ViewTabs({
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const ruler = useRef<HTMLDivElement>(null);
-  const views = tabs;
   const chosen = tabs.findIndex((tab) => tab.id === view);
 
   /* which views fold, measured from a hidden copy of the row */
@@ -141,8 +141,8 @@ export function ViewTabs({
     return () => observer.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tabs by their ids and names
   }, [touch, ids, chosen]);
-  const shown = views.filter((tab) => !folded.includes(tab.id));
-  const menu = views.filter((tab) => folded.includes(tab.id));
+  const shown = tabs.filter((tab) => !folded.includes(tab.id));
+  const menu = tabs.filter((tab) => folded.includes(tab.id));
 
   /* a view chosen by key or from the menu is in the row once drawn, and
      takes focus there */
@@ -265,7 +265,7 @@ export function ViewTabs({
           </span>
         </span>
         <span className={tabClass(true, false)}>
-          {views.length} more
+          {tabs.length} more
           <ChevronDownIcon />
         </span>
       </div>

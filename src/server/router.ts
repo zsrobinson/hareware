@@ -74,7 +74,7 @@ const FORM_TYPES = [
   sign-out is a form POST, and another site must not be able to send one.
   JSON and requests with no browser behind them (curl, Discord) pass.
 */
-export function crossSiteForm(request: Request, url: URL): boolean {
+function crossSiteForm(request: Request, url: URL): boolean {
   if (request.method === "GET" || request.method === "HEAD") return false;
   const type = request.headers.get("content-type")?.toLowerCase();
   if (type && !FORM_TYPES.some((form) => type.includes(form))) return false;

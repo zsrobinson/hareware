@@ -16,7 +16,7 @@
 import type { Rows, Sheets } from "~/lib/services/google/sheets";
 import { DEFAULT_LABELS, ROLES, isRole, type Label, type Role } from "./labels";
 
-export const TABS = {
+const TABS = {
   overrides: "Overrides",
   labels: "Labels",
   ignored: "Ignored",
@@ -476,6 +476,13 @@ export const PAGES = ["articles", "people"] as const;
 export type Page = (typeof PAGES)[number];
 export const isPage = (value: unknown): value is Page =>
   PAGES.includes(value as Page);
+
+/** the declaration format the Views tab holds; a row of another is not read */
+export const VIEW_VERSION = 1;
+
+/** a view's id, as its row and a link name it */
+export const isViewId = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,47}$/.test(value);
 
 /**
  * A view as the Views tab stores it: the declaration, with `"v": 1`, less

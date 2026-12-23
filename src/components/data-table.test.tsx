@@ -9,6 +9,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const chosen = (
+  row: { getValue: (id: string) => unknown },
+  id: string,
+  value: string[],
+) => value.includes(row.getValue(id) as string);
+
 test("Copy table pastes the rows as filtered and sorted without a column someone hid, guarding every cell", async () => {
   const user = userEvent.setup();
   const writeText = vi.fn().mockResolvedValue(undefined);
@@ -23,20 +29,21 @@ test("Copy table pastes the rows as filtered and sorted without a column someone
         { accessorKey: "name", header: "Name" },
         { accessorKey: "secret", header: "Hidden" },
         { accessorKey: "count", header: "Count" },
+        { accessorKey: "kind", header: "Kind", filterFn: chosen },
       ]}
-      picked={{ secret: false }}
+      facets={[{ id: "kind", label: "Kind" }]}
+      picked={{ secret: false, kind: false }}
       sorting={[{ id: "count", desc: true }]}
       data={[
-        { name: "Hidden Person", secret: "private", count: 3 },
-        { name: "=Example", secret: "private", count: 1 },
-        { name: "Ada\tExample", secret: "private", count: 2 },
+        { name: "Hidden Person", secret: "private", count: 3, kind: "b" },
+        { name: "=Example", secret: "private", count: 1, kind: "a" },
+        { name: "Ada\tExample", secret: "private", count: 2, kind: "a" },
       ]}
     />,
   );
-  await user.type(
-    screen.getByRole("searchbox", { name: "Search the table" }),
-    "Example",
-  );
+  await user.click(screen.getByRole("button", { name: "Kind" }));
+  await user.click(await screen.findByRole("menuitemcheckbox", { name: "a" }));
+  await user.keyboard("{Escape}");
   await user.click(screen.getByRole("button", { name: /^Copy table/ }));
   await waitFor(() =>
     expect(writeText).toHaveBeenCalledWith(
@@ -45,19 +52,14 @@ test("Copy table pastes the rows as filtered and sorted without a column someone
   );
 });
 
-test("a facet's button says its choice, and nothing left to copy cannot be copied", async () => {
+test("a facet's button says its choice", async () => {
   const user = userEvent.setup();
   render(
     <DataTable
       csv="invented"
       columns={[
         { accessorKey: "name", header: "Name" },
-        {
-          accessorKey: "outcome",
-          header: "Outcome",
-          filterFn: (row, id, value: string[]) =>
-            value.includes(row.getValue(id)),
-        },
+        { accessorKey: "outcome", header: "Outcome", filterFn: chosen },
       ]}
       facets={[{ id: "outcome", label: "Outcome" }]}
       data={[
@@ -74,12 +76,28 @@ test("a facet's button says its choice, and nothing left to copy cannot be copie
   expect(
     await screen.findByRole("button", { name: "Outcome: Failed" }),
   ).toBeTruthy();
+});
 
-  await user.type(screen.getByRole("searchbox"), "Nobody at all");
-  for (const name of [/^Copy table/, "Download CSV"])
-    expect(
-      screen.getByRole<HTMLButtonElement>("button", { name }).disabled,
-    ).toBe(true);
+test("a table narrowed to nothing offers no copy or download", async () => {
+  const user = userEvent.setup();
+  render(
+    <DataTable
+      csv="invented"
+      columns={[{ accessorKey: "name", header: "Name", filterFn: () => false }]}
+      facets={[{ id: "name", label: "Name" }]}
+      data={[{ name: "Ada Example" }]}
+    />,
+  );
+  const buttons = [/^Copy table/, "Download CSV"].map((name) =>
+    screen.getByRole<HTMLButtonElement>("button", { name }),
+  );
+  expect(buttons.map((button) => button.disabled)).toEqual([false, false]);
+
+  await user.click(screen.getByRole("button", { name: "Name" }));
+  await user.click(
+    await screen.findByRole("menuitemcheckbox", { name: "Ada Example" }),
+  );
+  expect(buttons.map((button) => button.disabled)).toEqual([true, true]);
 });
 
 test("a narrow table leaves its lesser columns out of view, never out of a copy", async () => {

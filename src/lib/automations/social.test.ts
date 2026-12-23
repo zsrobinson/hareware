@@ -307,9 +307,11 @@ test("a run by hand answers at once rather than waiting", async () => {
   expect(took).toBeLessThan(10_000);
 });
 
-/* the morning's cron, and somebody who sees no reminder at 8:04 and sends it */
-async function sentByHandMeanwhile(db: D1Database) {
+/* the morning's cron, and somebody who sees no reminder `minutes` later and
+   runs it; WordPress is back after three */
+async function runByHandMeanwhile(db: D1Database, minutes: number) {
   vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
   const discord = outage(3);
   const live = { ...env, DB: db } as Env;
 
@@ -320,19 +322,21 @@ async function sentByHandMeanwhile(db: D1Database) {
     } as ScheduledController,
     live,
   );
-  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  await vi.advanceTimersByTimeAsync(minutes * 60_000);
   expect(discord).not.toHaveBeenCalled();
-  await runAutomations(live, new Date(), ALL);
-  expect(discord).toHaveBeenCalledOnce();
+  const hand = runAutomations(live, new Date(), ALL);
+  await vi.advanceTimersByTimeAsync(10_000);
+  await hand;
+  const byHand = discord.mock.calls.length;
 
   await vi.runAllTimersAsync();
   await cron;
-  return discord;
+  return { byHand, all: discord.mock.calls.length };
 }
 
 test("a reminder sent by hand during the wait is not sent again", async () => {
   const db = testLog();
-  expect(await sentByHandMeanwhile(db)).toHaveBeenCalledOnce();
+  expect(await runByHandMeanwhile(db, 4)).toEqual({ byHand: 1, all: 1 });
 
   const [cron, hand] = await recent(db, ["social-ping"]);
   expect(hand).toMatchObject({ source: "manual", outcome: "ok" });
@@ -341,6 +345,15 @@ test("a reminder sent by hand during the wait is not sent again", async () => {
     outcome: "skipped",
     summary: "Already sent by hand this morning",
   });
+});
+
+test("a run by hand that failed during the wait leaves the cron to post", async () => {
+  const db = testLog();
+  expect(await runByHandMeanwhile(db, 1)).toEqual({ byHand: 0, all: 1 });
+
+  const [cron, hand] = await recent(db, ["social-ping"]);
+  expect(hand).toMatchObject({ source: "manual", outcome: "failed" });
+  expect(cron).toMatchObject({ source: "cron", outcome: "ok" });
 });
 
 test("yesterday's reminder does not count as this morning's", async () => {

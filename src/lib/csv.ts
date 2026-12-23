@@ -8,7 +8,7 @@
 const FORMULA = /^\s*[=+\-@]|^[\t\r]/;
 
 /** a cell's text as a spreadsheet must read it, as text: a formula start gets a `'` guard */
-export const spreadsheetCell = (raw: string): string =>
+const spreadsheetCell = (raw: string): string =>
   FORMULA.test(raw) ? `'${raw}` : raw;
 
 /**

@@ -37,9 +37,7 @@ export async function reportFailure(
               "",
               `\`\`\`\n${clip(summary)}\n\`\`\``,
               "",
-              HAREWARE_ORIGIN
-                ? `${retry} [See the history](${HAREWARE_ORIGIN}/reminder)`
-                : retry,
+              `${retry} [See the history](${HAREWARE_ORIGIN}/reminder)`,
             ].join("\n"),
           ),
         ],
@@ -57,6 +55,6 @@ export async function reportFailure(
 }
 
 /** under Discord's 4000 characters, which a stack trace can exceed */
-function clip(summary: string, limit = 1200) {
-  return summary.length > limit ? `${summary.slice(0, limit)}…` : summary;
+function clip(summary: string) {
+  return summary.length > 1200 ? `${summary.slice(0, 1200)}…` : summary;
 }

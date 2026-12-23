@@ -250,7 +250,6 @@ test("views are merged onto the article they count, without holding up the archi
   expect(ready.archive.articles[0]!.views).toEqual({
     status: "counted",
     total: 30,
-    byMonth: { "2026-10": 30 },
   });
 });
 

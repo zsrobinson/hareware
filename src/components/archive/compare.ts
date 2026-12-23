@@ -87,7 +87,7 @@ export function spanLabel({ from, to }: Span): string {
  * it, so what it has is short. A range with nothing in it is never drawn
  * as zeros (see docs/agents/silent-failures.md).
  */
-export function thenNote(
+function thenNote(
   state: Against,
   /** what the earlier range counts, on the filters */
   total: number,

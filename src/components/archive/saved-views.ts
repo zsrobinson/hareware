@@ -10,6 +10,10 @@ import { isRole } from "~/lib/credits/labels";
 import type { SheetPayload } from "~/lib/credits/load";
 import {
   inOrder,
+  isPage,
+  isViewId,
+  PAGES,
+  VIEW_VERSION,
   type Page,
   type StoredView,
   type ViewRow,
@@ -27,9 +31,6 @@ import {
   type Source,
   type View,
 } from "./views";
-
-/** the declaration format the Views tab holds; a row of another is not read */
-export const VERSION = 1;
 
 /** a view of the page, as saved, with who saved it and when */
 export type Saved = {
@@ -69,7 +70,7 @@ export const starterOf = (source: Source): Saved[] =>
 /** a view as the Views tab stores it: its id and page are columns */
 export function storedOf(view: View): StoredView {
   const { id, source: _source, ...rest } = view;
-  return { id, view: { v: VERSION, ...rest } };
+  return { id, view: { v: VIEW_VERSION, ...rest } };
 }
 
 const KEYS = new Set([
@@ -188,7 +189,7 @@ function layoutOf(raw: unknown, source: Source): Layout | string {
 
 /** a row of the Views tab as a view of `source`, or why it cannot be one */
 export function readRow(row: ViewRow, source: Source): View | string {
-  if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(row.id))
+  if (!isViewId(row.id))
     return "its id must be lower-case letters, digits and hyphens";
   if (row.id === NEW) return `its id “${NEW}” is kept for a view not saved yet`;
   if (!Number.isFinite(Number(row.position)) || row.position === "")
@@ -202,8 +203,8 @@ export function readRow(row: ViewRow, source: Source): View | string {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw))
     return "its view isn't a declaration";
   const view = raw as Record<string, unknown>;
-  if (view.v !== VERSION)
-    return `its view is version ${String(view.v)}, and HareWare reads ${VERSION}`;
+  if (view.v !== VIEW_VERSION)
+    return `its view is version ${String(view.v)}, and HareWare reads ${VIEW_VERSION}`;
   for (const key of Object.keys(view))
     if (!KEYS.has(key)) return `it has “${key}”, which HareWare doesn't read`;
   const { label, title, question, range, filters } = view;
@@ -314,13 +315,11 @@ export function strayRows(payload: SheetPayload | undefined): Unreadable[] {
   const sheet = payload?.sheet;
   if (sheet?.status !== "read") return [];
   return sheet.views
-    .filter(
-      (row) => !["articles", "people"].includes(row.page.trim().toLowerCase()),
-    )
+    .filter((row) => !isPage(row.page.trim().toLowerCase()))
     .map((row) => ({
       row: row.row,
       id: row.id,
-      reason: `its page “${row.page}” must be articles or people`,
+      reason: `its page “${row.page}” must be ${PAGES.join(" or ")}`,
     }));
 }
 

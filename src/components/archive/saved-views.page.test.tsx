@@ -196,6 +196,37 @@ test("the tab's menu renames a view for everyone, and deletes one, undoably", as
   expect(tabs.Views!.map((row) => row[2])).toEqual(["position", "1", "2"]);
 });
 
+/* its first change writes the whole starter set, less the one deleted */
+test("a view deleted from the starter set can be put back", async () => {
+  const { tabs } = stubArchive({ posts, viewsTab: [] });
+  const user = userEvent.setup();
+  page("/articles?view=history");
+  const starter = VIEWS.filter((v) => v.source === "articles").map((v) => v.id);
+  const saved = () =>
+    tabs
+      .Views!.slice(1)
+      .sort((a, b) => Number(a[2]) - Number(b[2]))
+      .map((row) => row[0]);
+
+  await user.click(
+    await screen.findByRole("button", { name: "History's menu" }),
+  );
+  await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  await user.click(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: "Delete",
+    }),
+  );
+  const done = await screen.findByText("Deleted History");
+  expect(saved()).toEqual(starter.filter((id) => id !== "history"));
+
+  await user.click(
+    within(done.closest("li")!).getByRole("button", { name: "Undo" }),
+  );
+  await waitFor(() => expect(saved()).toEqual(starter));
+  expect(await screen.findByRole("tab", { name: "History" })).toBeTruthy();
+});
+
 test("a link to a view the page no longer has says so, and opens its first as saved", async () => {
   stubArchive({ posts, viewsTab: [HEADER, cells(all, 1)] });
   page("/articles?view=history&range=12m&layout=pivot");

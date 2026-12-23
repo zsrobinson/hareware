@@ -37,7 +37,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
-import { Input } from "~/components/ui/input";
 import {
   Table,
   TableBody,
@@ -47,8 +46,8 @@ import {
   TableRow,
 } from "~/components/ui/table";
 
-/* a generic table: sorting, search, per-column facets, column visibility,
-   pagination and csv export */
+/* a generic table: sorting, per-column facets, column visibility, pagination
+   and csv export */
 
 /**
  * a sortable header showing its direction. The column is typed structurally so
@@ -128,9 +127,6 @@ type Props<T> = {
   data: T[];
   /** the columns offered as a dropdown of the values present */
   facets?: FacetedFilter[];
-  searchPlaceholder?: string;
-  /** false when a search outside the table already narrows `data` */
-  searchable?: boolean;
   /** above the table, at its start: what it shows and how many */
   caption?: ReactNode;
   empty?: string;
@@ -203,8 +199,6 @@ export function DataTable<T>({
   columns,
   data,
   facets = [],
-  searchPlaceholder = "Search…",
-  searchable = true,
   caption,
   empty = "Nothing to show.",
   csv,
@@ -242,14 +236,13 @@ export function DataTable<T>({
     ...Object.fromEntries([...hidden, ...dropped].map((id) => [id, false])),
     ...picked,
   };
-  const [search, setSearch] = useState("");
 
   /* the react compiler cannot follow tanstack table's functions and skips this */
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data,
     columns,
-    state: { sorting, columnFilters, columnVisibility, globalFilter: search },
+    state: { sorting, columnFilters, columnVisibility },
     onSortingChange: (updater) =>
       (keep ?? setUnkept)(functionalUpdate(updater, sorting)),
     onColumnFiltersChange: setColumnFilters,
@@ -260,7 +253,6 @@ export function DataTable<T>({
         if (visible !== (columnVisibility[id] ?? true)) after[id] = visible;
       (hold ?? setUnheld)(after);
     },
-    onGlobalFilterChange: setSearch,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -416,30 +408,12 @@ export function DataTable<T>({
         });
 
   const any = data.length > 0;
-  const top = (caption ||
-    facetMenus.length > 0 ||
-    (any && (searchable || !controls))) && (
+  const top = (caption || facetMenus.length > 0 || (any && !controls)) && (
     <div className="flex flex-wrap items-center gap-2">
       {caption}
-      {any && searchable && (
-        <Input
-          type="search"
-          aria-label="Search the table"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={searchPlaceholder}
-          className="bg-background max-w-xs"
-        />
-      )}
       {facetMenus}
-      {(columnFilters.length > 0 || search) && (
-        <Button
-          variant="ghost"
-          onClick={() => {
-            setColumnFilters([]);
-            setSearch("");
-          }}
-        >
+      {columnFilters.length > 0 && (
+        <Button variant="ghost" onClick={() => setColumnFilters([])}>
           <XIcon /> Clear
         </Button>
       )}

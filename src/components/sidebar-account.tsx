@@ -72,13 +72,7 @@ function AccountMenu({
         ) : null}
 
         <DropdownMenuItem
-          render={
-            <a
-              href="https://github.com/zsrobinson/hareware"
-              target="_blank"
-              rel="noreferrer"
-            />
-          }
+          render={<a href={REPO} target="_blank" rel="noreferrer" />}
         >
           <GitHubMark className="size-4" />
           View source on GitHub

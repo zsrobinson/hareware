@@ -215,6 +215,28 @@ test("undoing a label's edit keeps a label added after it", async () => {
   expect(labelsIn(board)).toEqual(["Article by", "Pics by", "Comic by"]);
 });
 
+test("a label edited again after an Undo starts from what the Undo put back", async () => {
+  const board = await stubBoard({ posts, tabs: labels(["By", "writer"]) });
+  const user = open("/settings", SettingsPage);
+  const form = () => within(screen.getByDisplayValue("By").closest("form")!);
+  await press(user, "Edit By:");
+  await user.click(form().getByRole("combobox", { name: "Role" }));
+  await user.click(await screen.findByRole("option", { name: "Other" }));
+  await press(user, "Save");
+  const saved = await screen.findByText("Saved “By:”");
+  expect(board.rows("Labels")).toEqual([["By", "other"]]);
+  await user.click(
+    within(saved.closest("li")!).getByRole("button", { name: "Undo" }),
+  );
+  await screen.findByText("Undone");
+
+  await press(user, "Edit By:");
+
+  expect(form().getByRole("combobox", { name: "Role" }).textContent).toMatch(
+    /^Writing/,
+  );
+});
+
 /* ---- one after another, quickly ------------------------------------------- */
 
 test("a label removed and one added at once are both saved", async () => {

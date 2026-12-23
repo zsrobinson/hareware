@@ -79,12 +79,15 @@ export function Labels({ archive }: { archive: Archive }) {
               busy={save.isPending}
               canEdit={canEdit}
               removeRef={removals.focusBack(key)}
-              onSave={(next) =>
-                save.mutate({
-                  edit: change(label, next),
-                  done: `Saved “${next.label}:”`,
-                  undo: change(next, label),
-                })
+              onSave={(next, done) =>
+                save.mutate(
+                  {
+                    edit: change(label, next),
+                    done: `Saved “${next.label}:”`,
+                    undo: change(next, label),
+                  },
+                  { onSuccess: done },
+                )
               }
               onRemove={() => remove(label)}
             />
@@ -109,7 +112,7 @@ function LabelRow({
   uses: number;
   busy: boolean;
   canEdit: boolean;
-  onSave: (label: Label) => void;
+  onSave: (label: Label, done: () => void) => void;
   onRemove: () => void;
   removeRef: (element: HTMLElement | null) => void;
 }) {
@@ -124,11 +127,13 @@ function LabelRow({
           onSubmit={(event) => {
             event.preventDefault();
             if (!draft.label.trim()) return;
-            onSave({
-              ...draft,
-              label: draft.label.trim().replace(/:$/, "").trim(),
-            });
-            setEditing(false);
+            onSave(
+              {
+                ...draft,
+                label: draft.label.trim().replace(/:$/, "").trim(),
+              },
+              () => setEditing(false),
+            );
           }}
         >
           <Input
@@ -158,10 +163,7 @@ function LabelRow({
           <Button
             variant="ghost"
             type="button"
-            onClick={() => {
-              setDraft(label);
-              setEditing(false);
-            }}
+            onClick={() => setEditing(false)}
           >
             Cancel
           </Button>
@@ -183,7 +185,12 @@ function LabelRow({
       {canEdit && (
         <RowButtons
           name={`${label.label}:`}
-          onEdit={() => setEditing(true)}
+          onEdit={() => {
+            /* from the label as it is now: an Undo may have changed it since
+               this form was last open */
+            setDraft(label);
+            setEditing(true);
+          }}
           onRemove={onRemove}
           removeRef={removeRef}
         />

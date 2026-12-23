@@ -30,6 +30,10 @@ function bodyNodes(body: Element[]): ReactNode[] {
   );
 }
 
+/* a credit is plain text, and the byline boxes hold html, as a <br> may be
+   typed in them */
+const typedAs = (credit = "") => credit.replaceAll("<", "&lt;");
+
 export function InstagramPosts() {
   const { params, typed, reading, article, error } = useArticleFromAddress();
   const bar = (
@@ -46,8 +50,8 @@ export function InstagramPosts() {
     return (
       <GeneratePage
         defaultTitle={article.title}
-        defaultArticleByline={article.author ?? ""}
-        defaultImageByline={article.imageCredits ?? ""}
+        defaultArticleByline={typedAs(article.author)}
+        defaultImageByline={typedAs(article.imageCredits)}
         imageURI={toSizedImage(article.image, SLIDE_IMAGE_WIDTH)}
         linkBar={bar}
       >

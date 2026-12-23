@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { scrapeArticle } from "./scrape-article";
+import { DEFAULT_LABELS } from "~/lib/credits/labels";
+import { fromPost, scrapeArticle } from "./scrape-article";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -31,4 +32,100 @@ test("scrubs WordPress markup before returning an article", async () => {
     "<p>Body</p>",
   ]);
   expect(JSON.stringify(article)).not.toContain("alert(");
+});
+
+const read = (html: string) => {
+  const { author, imageCredits, body } = fromPost({
+    title: { rendered: "Invented" },
+    content: { rendered: html },
+    date: "2026-09-05T12:00:00",
+    link: "https://theumdhare.com/2026/09/05/invented/",
+  });
+  return { author, imageCredits, text: body.map((el) => el.textContent) };
+};
+
+test("the image credit is read past a quote, column or group", () => {
+  for (const wrapped of [
+    "<blockquote><p>Quoted.</p></blockquote>",
+    '<div class="wp-block-column"><p>Quoted.</p></div>',
+  ])
+    expect(
+      read(
+        `<p>Article by: Ada Example</p>${wrapped}<p>Body.</p><p><em>Image Credits: Bo Sample</em></p>`,
+      ),
+    ).toEqual({
+      author: "Ada Example",
+      imageCredits: "Bo Sample",
+      text: ["Quoted.", "Body."],
+    });
+});
+
+test("an image credit counts however it is set, and reads as text", () => {
+  expect(
+    read(
+      "<p>Body.</p><p>Image Credits: <em>Bo Sample</em> &amp; Dee Invented<br></p>",
+    ),
+  ).toEqual({
+    author: undefined,
+    imageCredits: "Bo Sample & Dee Invented",
+    text: ["Body."],
+  });
+});
+
+test("a date above the byline, or credits below the article, hide neither", () => {
+  expect(
+    read("<p>December 1, 2026</p><p>Article By: Ada Example</p><p>Body.</p>"),
+  ).toMatchObject({
+    author: "Ada Example",
+    text: ["December 1, 2026", "Body."],
+  });
+  expect(
+    read(
+      "<p>One.</p><p>Two.</p><p>Article by: Ada Example</p><p>Thumbnail Credits: Bo Sample</p>",
+    ),
+  ).toEqual({
+    author: "Ada Example",
+    imageCredits: "Bo Sample",
+    text: ["One.", "Two."],
+  });
+});
+
+test("a paragraph with a colon in it is not a credit", () => {
+  const text = [
+    "A note to our readers: we were wrong.",
+    "Second.",
+    "Presented by: nobody at all.",
+    "Fourth.",
+    "Correction: it was a goose.",
+  ];
+  expect(read(text.map((t) => `<p><em>${t}</em></p>`).join(""))).toEqual({
+    author: undefined,
+    imageCredits: undefined,
+    text,
+  });
+});
+
+test("every label the archive knows is read as a credit, and some it does not", () => {
+  for (const { label, role } of DEFAULT_LABELS)
+    expect(read(`<p>${label}: Ada Example</p><p>Body.</p>`), label).toEqual({
+      author: role === "image" ? undefined : "Ada Example",
+      imageCredits: role === "image" ? "Ada Example" : undefined,
+      text: ["Body."],
+    });
+  expect(read("<p>Words by: Ada Example</p><p>Body.</p>").author).toBe(
+    "Ada Example",
+  );
+  expect(read("<p>Words and photos by: Ada Example</p>")).toEqual({
+    author: "Ada Example",
+    imageCredits: "Ada Example",
+    text: [],
+  });
+});
+
+test("who formatted it is not who made the image", () => {
+  expect(
+    read(
+      "<p>Activity by: Ada Example</p><p><em>Formatted by: Bo Sample</em></p>",
+    ),
+  ).toMatchObject({ author: "Ada Example", imageCredits: undefined });
 });

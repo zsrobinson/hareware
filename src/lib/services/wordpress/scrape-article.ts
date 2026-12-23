@@ -7,7 +7,7 @@
 */
 
 import { scrub, scrubFragment } from "./scrub-html";
-import { parseDocument } from "./parse-document";
+import { parseDocument, textOf } from "./parse-document";
 import { toArticleSlug } from "./article-url";
 import { articlesUrl, articleUrl, latestUrl } from "./urls";
 import { jsonOf, readWordPress } from "./request";
@@ -56,11 +56,41 @@ export function fromPost(post: WordPressPost) {
   };
 }
 
-/** wordpress labels the image credits this way whether or not it names anyone */
-function hasCreditsLabel(el: Element): boolean {
-  return (
-    el.querySelector("em")?.textContent?.includes("Image Credits:") ?? false
-  );
+/*
+  "Article by: …", "Puzzle by: …", "Words by: …", "Image Credits: …": a short
+  label ending in "by" or "credits", a colon, and whoever it names, if anyone.
+  Every label in ~/lib/credits/labels has this shape; the board's own are in the
+  Sheet, which a public page cannot read, so the shape is what is matched
+*/
+const CREDIT = /^((?:[^:.!?]{0,40}\b)?(?:by|credits?))\s*:(.*)$/i;
+const IMAGE_LABEL =
+  /\b(images?|photos?|pictures?|illustrations?|art|artwork|graphics?|thumbnail|cover|drawings?)\b/i;
+
+type Credit = { el: Element; label: string; name: string };
+
+/**
+ * who the article and its image are credited to, and the paragraphs that say
+ * so. They open or close the body, sometimes past a date line or behind one
+ * another, so only the two paragraphs at each end are looked at: a line of the
+ * article's own shaped like a credit stays where it is
+ */
+function readCredits(paragraphs: Element[]) {
+  const credits = paragraphs
+    .filter((_, i) => i < 2 || i >= paragraphs.length - 2)
+    .flatMap((el): Credit[] => {
+      const match = CREDIT.exec(textOf(el).replace(/\s+/g, " ").trim());
+      return match ? [{ el, label: match[1]!, name: match[2]!.trim() }] : [];
+    });
+
+  return {
+    /* "Words and photos by:" at the top is the byline too */
+    byline:
+      credits.find(({ label }) => !IMAGE_LABEL.test(label)) ??
+      credits.find(
+        ({ el, label }) => el === paragraphs[0] && /\band\b|&/i.test(label),
+      ),
+    imageCredit: credits.findLast(({ label }) => IMAGE_LABEL.test(label)),
+  };
 }
 
 /** the pieces that live inside .entry-content */
@@ -79,14 +109,11 @@ function readEntryContent(document: Document) {
       }
     });
 
-  const bylineEl = document.querySelector(".entry-content p:first-of-type");
-  const creditsEl = document.querySelector(".entry-content p:last-of-type");
-
-  const author = bylineEl?.textContent?.trim().split(": ")[1];
-  const imageCredits = creditsEl
-    ?.querySelector("em")
-    ?.innerHTML.trim()
-    .split(": ")[1];
+  const { byline, imageCredit } = readCredits(
+    [...document.querySelectorAll(".entry-content p")].filter((el) =>
+      el.textContent.trim(),
+    ),
+  );
 
   const elements = [
     ...document.querySelectorAll(
@@ -94,24 +121,17 @@ function readEntryContent(document: Document) {
     ),
   ].filter((el) => el.innerHTML !== "");
 
-  /* the byline and the image credits sit in the body as ordinary paragraphs,
-     so the pass that reads them out is the one that takes them off. leaving
-     them in left every caller to re-derive the same trim, and they did — three
-     different ways, one of which missed the credits entirely.
-
-     the two are identified differently because the archive writes them
-     differently. bylines carry no consistent label ("Article by:", "Article
-     By:", "Puzzle by:", "Activity by:", "Credits:"), so the opening paragraph
-     counts as the byline whenever a name could be read off it at all. image
-     credits are labelled the same way every time, and matching the label
-     rather than the parsed name also catches the ones that credit nobody */
+  /* the credits sit in the body as ordinary paragraphs, so the pass that reads
+     them out is the one that takes them off, whether or not they name anyone */
   const body = elements.filter(
-    (el) =>
-      !(el === bylineEl && author !== undefined) &&
-      !(el === creditsEl && hasCreditsLabel(el)),
+    (el) => el !== byline?.el && el !== imageCredit?.el,
   );
 
-  return { author, imageCredits, body };
+  return {
+    author: byline?.name || undefined,
+    imageCredits: imageCredit?.name || undefined,
+    body,
+  };
 }
 
 /**

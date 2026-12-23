@@ -7,3 +7,16 @@
 export function parseDocument(html: string): Document {
   return new DOMParser().parseFromString(html, "text/html");
 }
+
+/**
+ * an element's text, with a space where a line or a block inside it ends:
+ * `textContent` joins the words either side
+ */
+export function textOf(el: Element): string {
+  const copy = el.cloneNode(true) as Element;
+  for (const end of copy.querySelectorAll(
+    "br, p, h1, h2, h3, h4, h5, h6, li, dt, dd, pre, blockquote, th, td",
+  ))
+    end.after(" ");
+  return copy.textContent;
+}

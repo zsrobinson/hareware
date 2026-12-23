@@ -537,9 +537,16 @@ function distance(a: string, b: string, limit: number) {
 export function similarNames(archive: Archive): SimilarNames[] {
   const counts = new Map<string, number>();
   for (const article of archive.articles)
-    for (const credit of article.credits)
-      for (const c of credit.contributors)
-        counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
+    for (const role of ROLES) {
+      /* someone named twice in one role made one contribution (./person) */
+      const credited = new Set(
+        article.credits
+          .filter((credit) => credit.role === role)
+          .flatMap((credit) => credit.contributors.map((c) => c.name)),
+      );
+      for (const name of credited)
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
 
   const named = [...counts.keys()]
     .map((name) => ({ name, folded: fold(name) }))

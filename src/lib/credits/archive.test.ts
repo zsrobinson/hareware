@@ -310,7 +310,12 @@ test("an article marked not a problem carries the note", () => {
 test("points at names one letter apart, and remembers different people", () => {
   const posts = [
     post(1, ["Article by: Cleo Dombrosky", "Image Credits: Cleo Dombroksy"]),
-    post(2, ["Article by: Cleo Dombrosky", "Image Credits: Ida Imager"]),
+    /* printed twice as its writer, which is one contribution */
+    post(2, [
+      "Article by: Cleo Dombrosky",
+      "Puzzle by: Cleo Dombrosky",
+      "Image Credits: Ida Imager",
+    ]),
   ];
 
   expect(similarNames(build(posts))).toEqual([

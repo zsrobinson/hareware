@@ -156,10 +156,16 @@ header row, so columns can be in any order.
 | `Ignored`   | `post_id`, `names`, `note`                                   | Articles whose problems are intended, or a pair of similar names that are different people.                                                                                                                                                                                                                                                                   |
 | `Views`     | `id`, `page`, `position`, `view`, `updated by`, `updated at` | Each page's views, in `position` order. `view` is the declaration as JSON with `"v": 1`; a row HareWare cannot read is listed in Settings. A page with no rows shows its starter set from `src/components/archive/views.ts`, which the first change there writes ([ADR 0015](docs/adr/0015-views-are-shared-in-the-sheet.md)).                                |
 
-A save reads the tab, changes the rows it means to, and writes the tab back,
-keeping every other row as it was. Two people saving at once is
-last-writer-wins, except on `Views`, where a save based on a copy someone has
-changed since is refused, and the page offers to reload or overwrite.
+A save says what it changes and what that was. HareWare reads the tab, makes
+that one change, and writes the tab back in one call, keeping every other row
+and any column of the board's own as they were. Where someone else has changed
+the same thing since, the save is refused and the page shows theirs; on
+`Views` it offers to reload or overwrite. Google offers no lock, so if two
+saves both read a tab before either has written it, the second replaces the
+first.
+
+Every heading above must be in its tab's first row once. HareWare writes
+nothing to a tab where one is missing or misspelled, and says which.
 
 **What is in the Sheet is private.** It never goes into WordPress, the
 repository, the log or a public page. The archive pages are empty shells; the

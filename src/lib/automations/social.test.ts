@@ -1,4 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { testLog } from "~/lib/db/test-log";
+import { recent, record } from "~/lib/log";
+import { ALL, runAutomations, runScheduled } from "./run";
 import { sendSocialPing, windowStart } from "./social";
 import { SOCIAL_ROLE_IDS } from "./config";
 import { postedId } from "~/lib/services/discord/posted-button";
@@ -38,7 +41,11 @@ function mockWordPress(posts: unknown[] | string) {
   return { discord, wordpress };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 test("pings the day's role with what published since the last run", async () => {
   const { discord } = mockWordPress([
@@ -252,7 +259,7 @@ test("posts that lost their dates are a failure, not a quiet day", async () => {
 });
 
 /* WordPress out for the first `minutes` after 8am, then back with an article */
-async function runThroughOutage(minutes: number, patient: boolean) {
+function outage(minutes: number) {
   vi.useFakeTimers({ now: eightAm });
   vi.spyOn(console, "warn").mockImplementation(() => {});
   const { discord } = mockWordPress([
@@ -265,13 +272,17 @@ async function runThroughOutage(minutes: number, patient: boolean) {
       ? new Response(null, { status: 503 })
       : answering(input, init),
   );
+  return discord;
+}
 
-  const run = sendSocialPing(env, eightAm, patient);
+async function runThroughOutage(minutes: number, patient: boolean) {
+  const discord = outage(minutes);
+  let took = 0;
+  const run = sendSocialPing(env, eightAm, patient).finally(() => {
+    took = Date.now() - eightAm.getTime();
+  });
   await vi.runAllTimersAsync();
-  const result = await run;
-  const took = Date.now() - eightAm.getTime();
-  vi.useRealTimers();
-  return { result, discord, took };
+  return { result: await run, discord, took };
 }
 
 test("the scheduled run waits out a short WordPress outage, and posts once", async () => {
@@ -294,4 +305,58 @@ test("a run by hand answers at once rather than waiting", async () => {
 
   expect(result.outcome).toBe("failed");
   expect(took).toBeLessThan(10_000);
+});
+
+/* the morning's cron, and somebody who sees no reminder at 8:04 and sends it */
+async function sentByHandMeanwhile(db: D1Database) {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const discord = outage(3);
+  const live = { ...env, DB: db } as Env;
+
+  const cron = runScheduled(
+    {
+      scheduledTime: eightAm.getTime(),
+      cron: "0 * * * *",
+    } as ScheduledController,
+    live,
+  );
+  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  expect(discord).not.toHaveBeenCalled();
+  await runAutomations(live, new Date(), ALL);
+  expect(discord).toHaveBeenCalledOnce();
+
+  await vi.runAllTimersAsync();
+  await cron;
+  return discord;
+}
+
+test("a reminder sent by hand during the wait is not sent again", async () => {
+  const db = testLog();
+  expect(await sentByHandMeanwhile(db)).toHaveBeenCalledOnce();
+
+  const [cron, hand] = await recent(db, ["social-ping"]);
+  expect(hand).toMatchObject({ source: "manual", outcome: "ok" });
+  expect(cron).toMatchObject({
+    source: "cron",
+    outcome: "skipped",
+    summary: "Already sent by hand this morning",
+  });
+});
+
+test("yesterday's reminder does not count as this morning's", async () => {
+  const db = testLog();
+  vi.useFakeTimers({ now: eightAm.getTime() - 24 * 3600_000 });
+  await record(db, {
+    source: "cron",
+    action: "social-ping",
+    outcome: "ok",
+    summary: "",
+  });
+
+  const discord = outage(3);
+  const run = sendSocialPing({ ...env, DB: db }, eightAm, true);
+  await vi.runAllTimersAsync();
+
+  expect((await run).outcome).toBe("ok");
+  expect(discord).toHaveBeenCalledOnce();
 });

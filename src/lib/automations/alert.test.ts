@@ -74,6 +74,10 @@ test.each([
   expect(content).toContain(`[See the history](${HAREWARE_ORIGIN}/reminder)`);
   /* the next window opens a day back, so today's articles are in neither */
   expect(content).toContain("It will not go back for what it missed today");
+  /* the run can fail after the message was made, and sending again pings again */
+  expect(content).toContain(
+    "Look in #instagram-posting first: if today's is not there, run it by hand",
+  );
 });
 
 test("speaks up again after a run that recovered", async () => {

@@ -49,7 +49,7 @@ jobs:
 
             1. Look in #instagram-posting. If the reminder is there, only the log missed it, and there is nothing to send.
             2. If it is not, https://hareware.zsrobinson.com/reminder shows what the last run said.
-            3. Once that is fixed, run it by hand before 8am tomorrow (README, "Firing the reminder by hand"): tomorrow's reminder will not include what today's missed.
+            3. Only if it is not in the channel, and once the cause is fixed, run it by hand before 8am tomorrow (docs/runbook.md, "Running the reminder by hand"): tomorrow's reminder will not include what today's missed.
         run: |
           open=$(gh issue list --state open --limit 200 --json number,title \
             --jq 'map(select(.title == env.TITLE))[0].number // empty')

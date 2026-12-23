@@ -1,7 +1,7 @@
 /* Posts when a scheduled run fails, so a broken morning does not look quiet. */
 
 import { lastOutcome } from "~/lib/log";
-import { hourLabel, type Automation } from "./registry";
+import { channelLabel, hourLabel, type Automation } from "./registry";
 import { postMessage, text } from "~/lib/services/discord/post-message";
 import { ALERT_CHANNEL_ID, HAREWARE_ORIGIN } from "./config";
 
@@ -22,8 +22,9 @@ export async function reportFailure(
     const token = env.DISCORD_BOT_TOKEN;
     if (!token) return;
 
-    /* the next run looks back one day only, so it will not make up for this one */
-    const retry = `It will try again tomorrow at ${hourLabel(automation.hour)} Eastern. It will not go back for what it missed today: run it by hand before then to send that.`;
+    /* the next run looks back one day only, so it will not make up for this
+       one; and a post whose answer was lost failed here and is in the channel */
+    const retry = `It will try again tomorrow at ${hourLabel(automation.hour)} Eastern. It will not go back for what it missed today. Look in ${channelLabel(automation.channelId)} first: if today's is not there, run it by hand before then.`;
 
     await postMessage(
       token,

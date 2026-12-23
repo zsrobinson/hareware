@@ -1,6 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { testLog } from "~/lib/db/test-log";
 import { record } from "~/lib/log";
 
 const workers = vi.hoisted(() => ({ env: {} as { DB?: D1Database } }));
@@ -8,26 +7,9 @@ vi.mock("cloudflare:workers", () => workers);
 
 const { GET } = await import("./health");
 
-/* D1 is SQLite: the real migrations and the real queries, behind as much of
-   D1's interface as ~/lib/log uses */
-function log(): D1Database {
-  const db = new DatabaseSync(":memory:");
-  const dir = new URL("../../../migrations/", import.meta.url);
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")))
-    db.exec(readFileSync(new URL(file, dir), "utf8"));
-
-  const prepare = (sql: string) => ({
-    bind: (...values: (string | number | null)[]) => ({
-      run: async () => db.prepare(sql).run(...values),
-      all: async () => ({ results: db.prepare(sql).all(...values) }),
-    }),
-  });
-  return { prepare } as unknown as D1Database;
-}
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  workers.env.DB = log();
+  workers.env.DB = testLog();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -129,4 +111,7 @@ test("a log that cannot be read is not a healthy one, and says no more", async (
   const response = await askAt("2026-12-23T14:17:00Z");
   expect(response.status).toBe(503);
   expect(await response.text()).toBe("could not read the log");
+
+  delete workers.env.DB;
+  expect((await askAt("2026-12-23T14:17:00Z")).status).toBe(503);
 });

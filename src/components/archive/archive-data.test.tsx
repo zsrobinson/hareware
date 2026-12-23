@@ -59,6 +59,7 @@ function setUp(
   gate: Response,
   stored: Record<string, object> = {},
   stats: () => Response | Promise<Response> = () => Response.json(COUNTED),
+  posts: object[] = [],
 ) {
   const asked: string[] = [];
   vi.stubGlobal(
@@ -67,9 +68,15 @@ function setUp(
       asked.push(url);
       if (url === "/api/archive.json") return gate.clone();
       if (url.startsWith("/api/stats/")) return stats();
-      /* WordPress: no posts, after a moment, as a real read takes one */
+      /* WordPress: `posts`, after a moment, as a real read takes one */
       await new Promise((wake) => setTimeout(wake, 100));
-      return Response.json([], { headers: { "x-wp-totalpages": "1" } });
+      const rows = url.includes("wp/v2/posts") ? posts : [];
+      return Response.json(rows, {
+        headers: {
+          "x-wp-total": String(rows.length),
+          "x-wp-totalpages": "1",
+        },
+      });
     }),
   );
   const opened = vi.fn(async () => ({
@@ -156,6 +163,35 @@ test("Refresh reads past every cache, so a fix made in WordPress shows", async (
   const reads = asked.filter((url) => url.includes("wp/v2/"));
   expect(reads.length).toBeGreaterThan(0);
   for (const url of reads) expect(url).toMatch(/[?&]fresh=1$/);
+});
+
+/* years of posts parsed in one go would hold still the page someone is using
+   while the read runs behind it */
+test("the page gets a turn while a long read is parsed", async () => {
+  const posts = Array.from({ length: 120 }, (_, i) => ({
+    id: i + 1,
+    date_gmt: "2026-10-01T10:00:00",
+    link: `https://theumdhare.com/${i + 1}/`,
+    title: { rendered: `Post ${i + 1}` },
+    categories: [],
+    content: { rendered: "<p>Article by: Penn Name</p>" },
+  }));
+  const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
+  let parsedByTheTurn: number | undefined;
+  parse.mockImplementationOnce(function (this: DOMParser, ...args) {
+    setTimeout(() => (parsedByTheTurn = parse.mock.calls.length));
+    return this.parseFromString(...args);
+  });
+  const { wrapper } = setUp(Response.json(SHEET), {}, undefined, posts);
+  const { result } = renderHook(() => useArchive(), { wrapper });
+
+  await waitFor(() => expect(result.current.status).toBe("ready"), {
+    timeout: 10_000,
+  });
+  const ready = result.current;
+  expect(ready.status === "ready" && ready.archive.articles).toHaveLength(120);
+  expect(parsedByTheTurn).toBeLessThan(120);
+  parse.mockRestore();
 });
 
 /* the archive's one article, once views have had their say */

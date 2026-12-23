@@ -47,6 +47,8 @@ import {
 const FRESH_MS = 10 * 60_000;
 /* older than this, a stored read is not shown at all */
 const STALE_MS = 24 * 60 * 60_000;
+/* posts parsed before the page gets a turn: about 70 ms on a phone */
+const PARSED_AT_ONCE = 100;
 /* bump when Snapshot or Views changes shape, so a stored copy of the old one
    is not read */
 const CACHE = "hareware-wordpress";
@@ -104,8 +106,13 @@ async function readSnapshot(fresh = false): Promise<Snapshot> {
   });
   const sections = await categories({ fresh });
 
-  const snapshot: Snapshot = {
-    posts: posts.map((post) => ({
+  const parsed: SourcePost[] = [];
+  for (const post of posts) {
+    /* the page is in use while a read runs behind it, and parsing every body
+       in one go holds it still: a second on a phone, at 1,500 posts */
+    if (parsed.length > 0 && parsed.length % PARSED_AT_ONCE === 0)
+      await new Promise((resume) => setTimeout(resume));
+    parsed.push({
       id: post.id,
       publishedAt: post.publishedAt,
       link: post.link,
@@ -113,7 +120,11 @@ async function readSnapshot(fresh = false): Promise<Snapshot> {
       categoryIds: post.categoryIds,
       paragraphs: paragraphs(post.html),
       prose: bodyProse(post.html),
-    })),
+    });
+  }
+
+  const snapshot: Snapshot = {
+    posts: parsed,
     categories: sections.map((category) => [category.id, category.name]),
     fetchedAt: new Date().toISOString(),
   };

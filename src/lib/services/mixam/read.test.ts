@@ -152,3 +152,55 @@ test("when Mixam doesn't answer, waits and asks again before giving up", async (
   await vi.runAllTimersAsync();
   await failing;
 });
+
+/* the page's opening: the price first, then the points of its curves. Each
+   point's answer, or failure, and when it came */
+async function askThirty(answers: (seconds: number) => boolean) {
+  vi.useFakeTimers();
+  /* the line and its rests are the module's, so each run gets its own */
+  vi.resetModules();
+  const fresh = await import("./read");
+  const began = Date.now();
+  const seconds = () => (Date.now() - began) / 1000;
+  const asked: number[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      asked.push(seconds());
+      if (!answers(seconds())) throw new TypeError("Failed to fetch");
+      return Response.json(OFFER);
+    }),
+  );
+  const points = Array.from({ length: 30 }, (_, i) =>
+    fresh.readQuote(spec, { copies: i + 1, pages: 8 }, catalog).then(
+      () => ({ ok: true, at: seconds() }),
+      () => ({ ok: false, at: seconds() }),
+    ),
+  );
+  await vi.runAllTimersAsync();
+  return { asked, points: await Promise.all(points) };
+}
+
+test("when Mixam is down, every point says so within seconds", async () => {
+  const { asked, points } = await askThirty(() => false);
+  expect(points.every(({ ok }) => !ok)).toBe(true);
+  expect(Math.max(...points.map(({ at }) => at))).toBeLessThan(10);
+  expect(asked.length).toBeLessThan(12);
+});
+
+test("after a short refusal the price still comes first, asked no faster", async () => {
+  const { asked, points } = await askThirty((s) => s > 1);
+  expect(points.every(({ ok }) => ok)).toBe(true);
+  expect(points[0]!.at).toBeLessThan(2);
+  expect(Math.max(...points.map(({ at }) => at))).toBeLessThan(8);
+  /* nothing in the rest, and never two within the gap */
+  expect(asked.filter((s) => s > 0.4 && s < 1.5)).toEqual([]);
+  asked
+    .slice(1)
+    .forEach((s, i) => expect(s - asked[i]!).toBeGreaterThan(0.149));
+});
+
+test("a refusal partway through a curve is waited out, not given up on", async () => {
+  const { points } = await askThirty((s) => s < 2 || s > 9);
+  expect(points.filter(({ ok }) => !ok).length).toBeLessThanOrEqual(3);
+});

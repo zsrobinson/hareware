@@ -13,9 +13,21 @@ export const prerender = true;
     <meta name="viewport" content="width=device-width" />
     <meta name="robots" content="noindex" />
     <title>HareWare: a random article</title>
+    {/* on screen for a moment, so only the system's own colours and font */}
+    <style is:inline>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+      }
+      main {
+        padding: 1rem;
+      }
+    </style>
   </head>
   <body>
-    <p>Finding a random article…</p>
+    <main>
+      <p>Finding a random article…</p>
+    </main>
     <script>
       import { getRandomArticle } from "~/lib/services/wordpress/get-random-article";
 

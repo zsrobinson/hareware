@@ -1,3 +1,4 @@
+import { fetchWithin } from "~/lib/fetch-within";
 import { FRESH, PASS_THROUGH, WORDPRESS_API } from "./urls";
 
 /*
@@ -8,8 +9,8 @@ import { FRESH, PASS_THROUGH, WORDPRESS_API } from "./urls";
   (measured 2026-11-07). Asked from the Worker there is no Origin, so the
   cache answers, and the browser reuses the connection it already has.
 
-  src/worker.ts calls this before Astro sees the request, so it costs the
-  Worker only the fetch, and the body is streamed through unread. It passes
+  ~/server/forward calls this ahead of the router, so it costs the Worker
+  only the fetch, and the body is streamed through unread. It passes
   only what the pages ask for: two collections and the query keys they use,
   and refuses anything else rather than dropping it, since WordPress answers
   a request missing its filter with the wrong posts and a 200. When it fails,
@@ -39,6 +40,10 @@ const PASSED = [
   "x-wp-totalpages",
 ];
 
+/* the browser asks WordPress itself on a 5xx (./request) */
+const unanswered = (why: string) =>
+  new Response(why, { status: 502, headers: { "cache-control": "no-store" } });
+
 /**
  * WordPress's answer to a GET of `/api/wordpress/<collection>?<query>`.
  * `fresh=1` asks past every cache, for Refresh: WordPress's cache ignores a
@@ -62,12 +67,23 @@ export async function passThrough(url: URL): Promise<Response> {
 
   let upstream: Response;
   try {
-    upstream = await fetch(`${WORDPRESS_API}${collection}?${query}`, {
+    upstream = await fetchWithin(`${WORDPRESS_API}${collection}?${query}`, {
       headers: { accept: "application/json", "accept-encoding": "br, gzip" },
     });
   } catch (error) {
     console.error("[wordpress] could not pass the request through", error);
-    return new Response("WordPress did not answer", { status: 502 });
+    return unanswered("WordPress did not answer");
+  }
+
+  /* a throttled WordPress.com has answered 200 with an HTML page. Passed on,
+     it would be kept at the edge for a minute, and the browser would take it
+     for the answer rather than ask WordPress itself */
+  if (
+    upstream.ok &&
+    !upstream.headers.get("content-type")?.startsWith("application/json")
+  ) {
+    await upstream.body?.cancel();
+    return unanswered("WordPress answered something other than JSON");
   }
 
   const headers = new Headers({ "x-content-type-options": "nosniff" });

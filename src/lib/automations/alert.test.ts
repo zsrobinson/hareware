@@ -72,7 +72,8 @@ test.each([
   const content = message.blocks[0]?.content;
   expect(content).toContain(`It will try again ${retry}.`);
   expect(content).toContain(`[See the history](${HAREWARE_ORIGIN}/reminder)`);
-  expect(content).not.toContain("Nothing was posted");
+  /* the next window opens a day back, so today's articles are in neither */
+  expect(content).toContain("It will not go back for what it missed today");
 });
 
 test("speaks up again after a run that recovered", async () => {

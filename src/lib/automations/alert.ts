@@ -22,7 +22,8 @@ export async function reportFailure(
     const token = env.DISCORD_BOT_TOKEN;
     if (!token) return;
 
-    const retry = `tomorrow at ${hourLabel(automation.hour)} Eastern`;
+    /* the next run looks back one day only, so it will not make up for this one */
+    const retry = `It will try again tomorrow at ${hourLabel(automation.hour)} Eastern. It will not go back for what it missed today: run it by hand before then to send that.`;
 
     await postMessage(
       token,
@@ -36,8 +37,8 @@ export async function reportFailure(
               `\`\`\`\n${clip(summary)}\n\`\`\``,
               "",
               HAREWARE_ORIGIN
-                ? `It will try again ${retry}. [See the history](${HAREWARE_ORIGIN}/reminder)`
-                : `It will try again ${retry}.`,
+                ? `${retry} [See the history](${HAREWARE_ORIGIN}/reminder)`
+                : retry,
             ].join("\n"),
           ),
         ],

@@ -240,3 +240,58 @@ test("a headline cannot ping the server through the ping", async () => {
   expect(body).toContain(`<@&${SOCIAL_ROLE_IDS.Thursday}>`);
   expect(body).not.toContain("@everyone");
 });
+
+test("posts that lost their dates are a failure, not a quiet day", async () => {
+  const { date_gmt: _, ...undated } = post("A headline", "", "a-headline");
+  mockWordPress([undated]);
+
+  const result = await sendSocialPing(env, eightAm);
+
+  expect(result.outcome).toBe("failed");
+  expect(result.summary).toContain("has no date");
+});
+
+/* WordPress out for the first `minutes` after 8am, then back with an article */
+async function runThroughOutage(minutes: number, patient: boolean) {
+  vi.useFakeTimers({ now: eightAm });
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const { discord } = mockWordPress([
+    post("A headline", "2026-09-03T10:00:00", "a-headline"),
+  ]);
+  const answering = fetch;
+  const back = eightAm.getTime() + minutes * 60_000;
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) =>
+    Date.now() < back
+      ? new Response(null, { status: 503 })
+      : answering(input, init),
+  );
+
+  const run = sendSocialPing(env, eightAm, patient);
+  await vi.runAllTimersAsync();
+  const result = await run;
+  const took = Date.now() - eightAm.getTime();
+  vi.useRealTimers();
+  return { result, discord, took };
+}
+
+test("the scheduled run waits out a short WordPress outage, and posts once", async () => {
+  const { result, discord } = await runThroughOutage(5, true);
+
+  expect(result.outcome).toBe("ok");
+  expect(discord).toHaveBeenCalledOnce();
+});
+
+test("a longer outage fails the run well inside a cron's 15 minutes", async () => {
+  const { result, discord, took } = await runThroughOutage(60, true);
+
+  expect(result.outcome).toBe("failed");
+  expect(discord).not.toHaveBeenCalled();
+  expect(took).toBeLessThan(10 * 60_000);
+});
+
+test("a run by hand answers at once rather than waiting", async () => {
+  const { result, took } = await runThroughOutage(5, false);
+
+  expect(result.outcome).toBe("failed");
+  expect(took).toBeLessThan(10_000);
+});

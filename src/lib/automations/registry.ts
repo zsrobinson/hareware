@@ -17,7 +17,12 @@ export type Automation = {
   channelId: string;
   /** the Eastern hour it runs */
   hour: number;
-  run: (env: Env, now: Date) => Promise<Result>;
+  /**
+   * `patient` is the scheduled run: nobody is waiting on it, and nothing runs
+   * again until tomorrow, so it may wait minutes for an outage to pass. A run
+   * by hand answers whoever asked
+   */
+  run: (env: Env, now: Date, patient: boolean) => Promise<Result>;
 };
 
 export const AUTOMATIONS: Automation[] = [

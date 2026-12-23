@@ -106,11 +106,34 @@ export async function planSocialPing(now: Date): Promise<SocialPlan> {
   };
 }
 
-export async function sendSocialPing(env: Env, now: Date): Promise<Result> {
+/*
+  How long the scheduled run waits before asking a WordPress that did not answer
+  again. Nothing has been posted yet, so asking again cannot post twice, and
+  waiting costs no CPU. With every request timing out and Discord then as slow,
+  a run still ends inside the 15 minutes Cloudflare gives a cron.
+*/
+const OUTAGE_WAITS_MS = [30_000, 2 * 60_000, 4 * 60_000];
+
+/** the plan, asked for until WordPress answers or the waits run out */
+async function planPatiently(now: Date): Promise<SocialPlan> {
+  for (const wait of OUTAGE_WAITS_MS) {
+    const plan = await planSocialPing(now);
+    if (plan.status !== "failed") return plan;
+    console.warn(`[social-ping] ${plan.summary}; asking again`);
+    await new Promise((wake) => setTimeout(wake, wait));
+  }
+  return planSocialPing(now);
+}
+
+export async function sendSocialPing(
+  env: Env,
+  now: Date,
+  patient = false,
+): Promise<Result> {
   if (!env.DISCORD_BOT_TOKEN)
     return misconfigured("Not set up: DISCORD_BOT_TOKEN is unset");
 
-  const plan = await planSocialPing(now);
+  const plan = await (patient ? planPatiently(now) : planSocialPing(now));
   if (plan.status === "misconfigured") return misconfigured(plan.summary);
   if (plan.status === "failed") return failed(plan.summary);
 

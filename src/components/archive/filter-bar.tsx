@@ -114,6 +114,26 @@ export function PeopleFilter({
   opening: FilterState;
 }) {
   const [open, setOpen] = useState(false);
+  /* a chip goes as it is pressed: focus takes the one in its place, or with
+     none left, the filters */
+  const group = useRef<HTMLDivElement>(null);
+  const removed = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (removed.current === null) return;
+    const left = [...(group.current?.querySelectorAll("button") ?? [])];
+    const next =
+      left[Math.min(removed.current, left.length - 1)] ??
+      document.querySelector<HTMLElement>("[data-filters]");
+    removed.current = null;
+    next?.focus({ preventScroll: true });
+  });
+  const remove = (next: FilterState) => {
+    const chips = [...(group.current?.querySelectorAll("button") ?? [])];
+    /* a click in Safari focuses nothing, so there is nothing to move */
+    const at = chips.findIndex((chip) => chip === document.activeElement);
+    removed.current = at < 0 ? null : at;
+    setState(next);
+  };
   if (state.people.length === 0 && state.articles.length === 0) return null;
   const own = (name: string) => opening.people.includes(name);
   const arrived = state.people.filter((name) => !own(name));
@@ -125,7 +145,7 @@ export function PeopleFilter({
       edited={!own(name)}
       title={`Count everyone, not only ${name}`}
       onRemove={() =>
-        setState({
+        remove({
           ...state,
           people: state.people.filter((p) => p !== name),
         })
@@ -136,14 +156,19 @@ export function PeopleFilter({
     </Chip>
   );
   return (
-    <div role="group" aria-label="People" className="flex flex-wrap gap-2">
+    <div
+      ref={group}
+      role="group"
+      aria-label="People"
+      className="flex flex-wrap gap-2"
+    >
       {grouped ? (
         <>
           <Chip
             edited
             title={`Count every article and everyone, not only what ${state.via} sent`}
             onRemove={() =>
-              setState({
+              remove({
                 ...state,
                 articles: [],
                 people: [...opening.people],
@@ -181,7 +206,7 @@ export function PeopleFilter({
             <Chip
               edited
               title="Count every article, not only those a chart's mark picked"
-              onRemove={() => setState({ ...state, articles: [] })}
+              onRemove={() => remove({ ...state, articles: [] })}
             >
               <NewspaperIcon />
               {chosenArticles(state.articles)}
@@ -309,6 +334,9 @@ export function FilterBar({
       />
     </span>
   );
+  /* a link or a saved view may name a section WordPress has since renamed or
+     dropped: still listed while it is chosen, so it can be seen and unticked */
+  const gone = state.sections.filter((s) => !archive.sections.includes(s));
   const sections = (
     <MultiSelect
       label="Sections"
@@ -334,9 +362,6 @@ export function FilterBar({
         value: role,
         label: ROLE_NAMES[role],
       }))}
-  /* a link or a saved view may name a section WordPress has since renamed or
-     dropped: still listed while it is chosen, so it can be seen and unticked */
-  const gone = state.sections.filter((s) => !archive.sections.includes(s));
       selected={state.roles}
       onChange={(roles) => setState({ ...state, roles: roles as Role[] })}
     />
@@ -358,7 +383,12 @@ export function FilterBar({
       : JSON.stringify(state) !== JSON.stringify(cleared);
 
     return (
-      <section aria-label="Filters" className="flex items-center gap-2">
+      <section
+        aria-label="Filters"
+        data-filters
+        tabIndex={-1}
+        className="flex items-center gap-2 outline-none"
+      >
         {search}
         <Button
           variant="outline"
@@ -437,7 +467,9 @@ export function FilterBar({
     <div className="@container">
       <section
         aria-label="Filters"
-        className="group/filters flex flex-wrap items-center gap-2 @max-2xl:gap-1"
+        data-filters
+        tabIndex={-1}
+        className="group/filters flex flex-wrap items-center gap-2 outline-none @max-2xl:gap-1"
       >
         {search}
         {time}

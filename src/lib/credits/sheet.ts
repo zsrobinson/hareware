@@ -16,7 +16,7 @@
 import type { Rows, Sheets } from "~/lib/services/google/sheets";
 import { DEFAULT_LABELS, ROLES, isRole, type Label, type Role } from "./labels";
 
-export const TABS = {
+const TABS = {
   overrides: "Overrides",
   labels: "Labels",
   ignored: "Ignored",

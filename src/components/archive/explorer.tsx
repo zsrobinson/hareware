@@ -399,6 +399,13 @@ function Explorer({
     if (now && outcome.status === "saved" && onScreen.current.state.view === id)
       setBasedOn(now.updatedAt);
   };
+  /* the offers to put dropped edits back, which go with the page: on another
+     one there is nothing for them to put the edits on */
+  const offers = useRef<(string | number)[]>([]);
+  useEffect(() => {
+    const made = offers.current;
+    return () => made.forEach((id) => toast.dismiss(id));
+  }, []);
   /* edits belong to their view: leaving it drops them, and says so */
   const leave = (then: () => void) => {
     const before = onScreen.current;
@@ -414,6 +421,7 @@ function Explorer({
         },
       },
     });
+    offers.current.push(id);
   };
   const choose = (id: string) => {
     if (id === state.view) return;

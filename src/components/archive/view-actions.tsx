@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "~/components/ui/button";
 import {
@@ -63,6 +63,12 @@ export function useViewWriter(page: Page, copy: PageViews) {
   };
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<Conflict | null>(null);
+  /* the page left while it was writing has nowhere to ask */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const starter = starterOf(page).map((saved) => saved.view);
 
   /* the Sheet read again for a choice after a conflict, then `then` */
@@ -137,7 +143,9 @@ export function useViewWriter(page: Page, copy: PageViews) {
         intent(overwrite),
         starter,
       );
-      if (outcome.status === "conflict")
+      if (outcome.status === "conflict" && !here.current)
+        toast.error(`Not saved: ${outcome.message}`);
+      else if (outcome.status === "conflict")
         setConflict({
           message: outcome.message,
           overwrite: () =>

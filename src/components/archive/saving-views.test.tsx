@@ -57,19 +57,17 @@ async function open(link: string, ...ids: string[]) {
   });
   document.body.innerHTML = '<div id="page-actions"></div>';
   window.history.replaceState(null, "", link);
-  render(
-    <>
-      <Toaster />
-      <ArticlesPage />
-    </>,
-  );
+  render(<Toaster />);
+  const page = render(<ArticlesPage />);
   await screen.findAllByRole("tab");
   const saved = () =>
     board.rows("Views").map(([id, , , view]) => ({
       id: id!,
       ...(JSON.parse(view!) as { label: string; range: string }),
     }));
-  return { ...board, saved, user: userEvent.setup() };
+  /** goes to another page, where the toasts stay */
+  const leave = page.unmount;
+  return { ...board, saved, leave, user: userEvent.setup() };
 }
 
 afterEach(() => {
@@ -155,6 +153,41 @@ test("the view opened while another saved can be saved, with no conflict", async
       "All",
       "History of it",
     ]),
+  );
+});
+
+test("the offer to put dropped edits back goes when the page is left", async () => {
+  const board = await open("/articles?range=12m", "all", "history");
+  await fromMenu(board.user, "All", "Duplicate");
+  await screen.findByText("Duplicated as All copy");
+  await screen.findByText("Unsaved changes to All discarded");
+
+  board.leave();
+
+  await waitFor(() =>
+    expect(screen.queryByText("Unsaved changes to All discarded")).toBeNull(),
+  );
+  expect(screen.queryByText("Duplicated as All copy")).toBeTruthy();
+});
+
+test("a conflict met after the page was left is still said", async () => {
+  const board = await open("/articles?range=12m", "all");
+  await board.elsewhere({
+    kind: "view-save",
+    page: "articles",
+    id: "all",
+    view: declared("all", { range: "all" }),
+    basedOn: "T0",
+    starter: null,
+  });
+  const slow = gate();
+  board.net.save = () => slow.wait;
+  await press(board.user, "Save for everyone");
+  board.leave();
+  slow.open();
+
+  await screen.findByText(
+    "Not saved: Someone changed this view since you opened it",
   );
 });
 

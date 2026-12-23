@@ -208,7 +208,12 @@ function Slide({
                   </>
                 )}
               </div>
-              <img className="absolute top-0 left-0 z-20 w-full" ref={imgRef} />
+              {/* a copy of the slide under it, which is what is read out */}
+              <img
+                alt=""
+                className="absolute top-0 left-0 z-20 w-full"
+                ref={imgRef}
+              />
             </>
           )}
         </div>

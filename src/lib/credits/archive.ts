@@ -78,7 +78,7 @@ export type ArchiveArticle = {
   link: string;
   publishedAt: string;
   section: string;
-  /** the words of its prose, less its credit lines (`bodyWords()`) */
+  /** the words of its prose, less its credit lines (`bodyProse()`) */
   words: number;
   /** what Jetpack counted, merged on by `withViews()` once it is read */
   views: ArticleViews;

@@ -68,7 +68,7 @@ export const printCatalogQuery = queryOptions({
 /**
  * Mixam's price for one point, kept on its own, so both curves, the price
  * above them and the next curve through it ask Mixam for it once. A point no
- * one shows any more is dropped from Mixam's queue (./read)
+ * one shows any more is dropped from Mixam's queue (~/lib/services/mixam/read)
  */
 export const printPointQuery = (spec: Spec, point: Point, catalog: Catalog) =>
   queryOptions({

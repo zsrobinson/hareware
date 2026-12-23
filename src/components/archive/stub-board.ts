@@ -75,7 +75,15 @@ export async function stubBoard({
           net.read,
         );
       sent.push(JSON.parse(init!.body as string) as Edit);
-      return through(await post(init!.body as string), net.save);
+      const { body, signal } = init!;
+      return Promise.race([
+        through(await post(body as string), net.save),
+        new Promise<never>((_, giveUp) => {
+          signal?.addEventListener("abort", () =>
+            giveUp(signal.reason as Error),
+          );
+        }),
+      ]);
     },
   });
   return {

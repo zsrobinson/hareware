@@ -56,7 +56,7 @@ const PARSED_AT_ONCE = 25;
 /* bump when Snapshot or Views changes shape, so a stored copy of the old one
    is not read */
 const CACHE = "hareware-wordpress";
-const SNAPSHOT_STORED = "/wordpress-snapshot-v4";
+const SNAPSHOT_STORED = "/wordpress-snapshot-v5";
 const VIEWS_STORED = "/wordpress-views-v2";
 
 export const SHEET_KEY = ["sheet"] as const;

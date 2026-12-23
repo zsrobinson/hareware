@@ -583,3 +583,35 @@ test("a first and last name typed and entered are that person, not one with a lo
     expect(realNamesIn(board)).toEqual(["Ada Examplesson", "Ada Example"]),
   );
 });
+
+test("a save that is never answered lets the next one go, and closing the page asks first meanwhile", async () => {
+  const board = await stubBoard({
+    posts,
+    tabs: labels(["Art by", "image"], ["By", "writer"], ["Words by", "writer"]),
+  });
+  const user = open("/settings", SettingsPage);
+  const leaving = () =>
+    !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  await screen.findByRole("button", { name: "Remove Art by:" });
+  expect(leaving()).toBe(false);
+  vi.useFakeTimers({
+    shouldAdvanceTime: true,
+    toFake: ["setTimeout", "clearTimeout"],
+  });
+  board.net.save = () => new Promise(() => {});
+
+  await press(user, "Remove Art by:");
+  await waitFor(() => expect(board.sent).toHaveLength(1));
+  await press(user, "Remove By:");
+  expect(leaving()).toBe(true);
+  expect(board.sent).toHaveLength(1);
+  board.net.save = undefined;
+  await vi.advanceTimersByTimeAsync(31_000);
+
+  await waitFor(() => expect(labelsIn(board)).toEqual(["Words by"]));
+  await screen.findByText(
+    /^HareWare can't tell whether that went through \(no answer in 30 seconds\)/,
+  );
+  await waitFor(() => expect(leaving()).toBe(false));
+  vi.useRealTimers();
+});

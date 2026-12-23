@@ -63,7 +63,8 @@ export function InstagramPosts() {
       ) : (
         <>
           <RecentArticles action="/generate" page={pageOf(params)} />
-          <div>
+          <p className="flex items-center gap-2 text-sm">
+            Or, create a
             <a
               href="/custom"
               data-astro-prefetch
@@ -72,7 +73,7 @@ export function InstagramPosts() {
             >
               Custom post
             </a>
-          </div>
+          </p>
         </>
       )}
     </div>

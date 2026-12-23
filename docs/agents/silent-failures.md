@@ -103,9 +103,9 @@ change.** An edit names what it changes and what that was, never the list a
 page last saw: a page is always some way behind the Sheet, and one that could
 not read it shows defaults. `rewrite()` in `src/lib/credits/sheet.ts` applies
 the edit to the tab it has just read, refuses it where the two disagree or a
-heading is missing, and keeps every other row and column, including ones it
-cannot parse. `Sheets.replace()` writes it in one call, blanking what is left
-of the old rows. It was two, a write and then a clear of the tail: cut off
+heading it reads by is missing, and keeps every other row and column, including
+ones it cannot parse. `Sheets.replace()` writes it in one call, blanking what
+is left of the old rows. It was two, a write and then a clear of the tail: cut off
 between them it left a row twice, and a slow clear deleted what someone else
 had saved meanwhile.
 

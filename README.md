@@ -164,8 +164,9 @@ the same thing since, the save is refused and the page shows theirs; on
 saves both read a tab before either has written it, the second replaces the
 first.
 
-Every heading above must be in its tab's first row once. HareWare writes
-nothing to a tab where one is missing or misspelled, and says which.
+Every heading above must be in its tab's first row once, except `note`, which
+HareWare adds after the last column if it is missing. It writes nothing to a
+tab where another is missing or misspelled, and says which.
 
 **What is in the Sheet is private.** It never goes into WordPress, the
 repository, the log or a public page. The archive pages are empty shells; the

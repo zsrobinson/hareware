@@ -384,6 +384,30 @@ test.each([
   });
 });
 
+test("a tab with no note heading gets one, past every column with something in it", async () => {
+  const { sheets, tabs } = fakeSheet({
+    Overrides: [
+      ["post_id", "role", "byline", "real_name", "", "notes"],
+      ["8", "", "Other Pen", "Cleo Drawer", "no heading", "ours", "", "far"],
+    ],
+  });
+
+  await changeCredits(
+    sheets,
+    [change({ now: people("Sam Second") })],
+    "signed",
+  );
+
+  expect(tabs.Overrides).toEqual([
+    ["post_id", "role", "byline", "real_name", "", "notes", "", "", "note"],
+    ["8", "", "Other Pen", "Cleo Drawer", "no heading", "ours", "", "far", ""],
+    ["7", "writer", "Penn Name", "Sam Second", "", "", "", "", "signed"],
+  ]);
+  const state = await readSheet(sheets);
+  expect(state.status === "read" && state.problems).toEqual([]);
+  expect(state.status === "read" && state.overrides[1]?.note).toBe("signed");
+});
+
 test("the first write to a missing tab creates it with a header", async () => {
   const { sheets, tabs } = fakeSheet({});
 

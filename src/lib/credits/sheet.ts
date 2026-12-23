@@ -158,7 +158,9 @@ type Row = { row: number; cells: Record<string, string> };
 /**
  * what a tab's first row names, or HareWare's own column order when it names
  * none of them. `trouble` is why the tab must not be written: a column that
- * cannot be told apart would be lost from every row
+ * cannot be told apart would be lost from every row. Only a missing `note` is
+ * no trouble, as nothing is read wrong without one: it is counted as the
+ * column after the last with anything in it, and the next save heads it
  */
 function headings(tab: Tab, rows: Rows) {
   const known = COLUMNS[tab];
@@ -171,6 +173,10 @@ function headings(tab: Tab, rows: Rows) {
       hasHeader: false,
       trouble: `The first row of the Sheet's ${TABS[tab]} tab must be its headings: ${known.join(", ")}. Nothing can be saved there until it is.`,
     };
+  if (known.includes("note") && !first.includes("note")) {
+    while (first.length < widest(rows)) first.push("");
+    first.push("note");
+  }
   const wrong = known.filter(
     (name) => first.filter((cell) => cell === name).length !== 1,
   );
@@ -353,7 +359,8 @@ async function rewrite(
   await sheets.replace(
     title,
     [
-      old[0] ?? COLUMNS[tab],
+      /* as typed, with `note` where it was missing */
+      columns.map((name, at) => old[0]?.[at] || name),
       ...changed.map((cells) => {
         const row: string[] = [];
         places.forEach((at, i) => (row[at] = cells[i] ?? ""));

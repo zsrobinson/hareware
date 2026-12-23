@@ -15,27 +15,53 @@ const silence = (_: unknown, init?: RequestInit) =>
     signal.addEventListener("abort", () => fail(signal.reason as Error));
   });
 
+/* one that answers, sends the start of a body, and stalls */
+const stall = async (_: unknown, init?: RequestInit) => {
+  const signal = init!.signal!;
+  return new Response(
+    new ReadableStream({
+      start(body) {
+        body.enqueue(new TextEncoder().encode("["));
+        signal.addEventListener("abort", () => body.error(signal.reason));
+      },
+    }),
+  );
+};
+
 test("gives up on a server that never answers, and says so", async () => {
   vi.stubGlobal("fetch", silence);
-  const asked = expect(
-    fetchWithin("https://x.test", undefined, 2_000),
-  ).rejects.toThrow("no answer in 2 seconds");
-  await vi.advanceTimersByTimeAsync(2_000);
+  const asked = expect(fetchWithin("https://x.test")).rejects.toThrow(
+    "no answer in 15 seconds",
+  );
+  await vi.advanceTimersByTimeAsync(15_000);
   await asked;
 });
 
+test("gives up on a body that stalls", async () => {
+  vi.stubGlobal("fetch", stall);
+  const response = await fetchWithin("https://x.test");
+  const read = expect(response.text()).rejects.toThrow("no answer in 15");
+  await vi.advanceTimersByTimeAsync(15_000);
+  await read;
+});
+
 /* the pass-throughs stream bodies that can take longer than the wait */
-test("an answer that began in time may take as long as it likes to finish", async () => {
+test("a streamed body may take as long as it likes, once begun", async () => {
   let signal: AbortSignal | undefined;
   vi.stubGlobal("fetch", async (_: unknown, init?: RequestInit) => {
     signal = init!.signal!;
     return new Response("a long body");
   });
-  const response = await fetchWithin("https://x.test", undefined, 2_000);
+  await fetchWithin("https://x.test", undefined, { stream: true });
   await vi.advanceTimersByTimeAsync(60_000);
-
   expect(signal?.aborted).toBe(false);
-  expect(await response.text()).toBe("a long body");
+
+  vi.stubGlobal("fetch", silence);
+  const asked = expect(
+    fetchWithin("https://x.test", undefined, { stream: true }),
+  ).rejects.toThrow("no answer in 15 seconds");
+  await vi.advanceTimersByTimeAsync(15_000);
+  await asked;
 });
 
 /* a bare fetch passes every other test, and hangs the first time a server does.

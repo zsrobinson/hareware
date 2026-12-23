@@ -1,22 +1,28 @@
+const LIMIT_MS = 15_000;
+
 /**
- * `fetch`, given up on when the server has not begun to answer in time. A
- * request that hangs is otherwise waited on for as long as the Worker lives,
- * and what asked for it reports nothing at all. Only the wait for the answer is
- * bounded, not the body, which may be a long one being streamed through.
+ * `fetch`, given up on after 15 seconds, reading the body included. A request
+ * that hangs is otherwise waited on for as long as the Worker lives, and what
+ * asked for it reports nothing at all. With `stream`, only the wait for the
+ * answer to begin is bounded: a long body being passed on takes what it takes.
  */
 export async function fetchWithin(
   input: RequestInfo | URL,
-  init?: RequestInit,
-  ms = 15_000,
+  /* the one signal is this function's own */
+  init?: Omit<RequestInit, "signal">,
+  { stream = false } = {},
 ): Promise<Response> {
   const late = new AbortController();
   const timer = setTimeout(
-    () => late.abort(new Error(`no answer in ${ms / 1000} seconds`)),
-    ms,
+    () => late.abort(new Error(`no answer in ${LIMIT_MS / 1000} seconds`)),
+    LIMIT_MS,
   );
-  try {
-    return await fetch(input, { ...init, signal: late.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  const response = await fetch(input, { ...init, signal: late.signal }).catch(
+    (error: unknown) => {
+      clearTimeout(timer);
+      throw error;
+    },
+  );
+  if (stream) clearTimeout(timer);
+  return response;
 }

@@ -65,16 +65,20 @@ export async function passStats(
 
   let upstream: Response;
   try {
-    upstream = await fetchWithin(`${STATS}${resource}?${url.searchParams}`, {
-      headers: {
-        authorization: `Basic ${btoa(`${credentials.user}:${credentials.password}`)}`,
-        accept: "application/json",
-        "accept-encoding": "br, gzip",
-      },
-      /* a redirect would be followed with the credentials on it, wherever
+    upstream = await fetchWithin(
+      `${STATS}${resource}?${url.searchParams}`,
+      {
+        headers: {
+          authorization: `Basic ${btoa(`${credentials.user}:${credentials.password}`)}`,
+          accept: "application/json",
+          "accept-encoding": "br, gzip",
+        },
+        /* a redirect would be followed with the credentials on it, wherever
          it pointed */
-      redirect: "manual",
-    });
+        redirect: "manual",
+      },
+      { stream: true },
+    );
   } catch (error) {
     console.error("[stats] could not reach WordPress", error);
     return answer("WordPress stats did not answer", 502);

@@ -67,9 +67,13 @@ export async function passThrough(url: URL): Promise<Response> {
 
   let upstream: Response;
   try {
-    upstream = await fetchWithin(`${WORDPRESS_API}${collection}?${query}`, {
-      headers: { accept: "application/json", "accept-encoding": "br, gzip" },
-    });
+    upstream = await fetchWithin(
+      `${WORDPRESS_API}${collection}?${query}`,
+      {
+        headers: { accept: "application/json", "accept-encoding": "br, gzip" },
+      },
+      { stream: true },
+    );
   } catch (error) {
     console.error("[wordpress] could not pass the request through", error);
     return unanswered("WordPress did not answer");

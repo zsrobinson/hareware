@@ -4,7 +4,6 @@
 */
 
 import { fetchWithin } from "~/lib/fetch-within";
-import { sendPatiently } from "~/lib/rate-limit";
 import { errorMessage } from "~/lib/utils";
 import { ROLE_NAMES } from "./config";
 import { IS_COMPONENTS_V2 } from "./message";
@@ -116,8 +115,9 @@ function render(block: Block) {
   }
 }
 
-/* before each retry; together well inside the few minutes Discord remembers a
-   nonce for */
+/* Before each retry. With every try timing out, the last is sent within a minute
+   of the first, inside the few minutes Discord remembers a nonce for; a wait it
+   asks for with a 429 could go past that, so these are used instead */
 const RETRY_WAITS_MS = [5_000, 20_000];
 
 const sleep = (ms: number) => new Promise((wake) => setTimeout(wake, ms));
@@ -171,7 +171,7 @@ export async function postMessage(
     let response: Response | undefined;
     let failure: string;
     try {
-      response = await sendPatiently(send, "discord post");
+      response = await send();
       if (response.ok) return;
       failure = `discord returned ${response.status}: ${await response.text()}`;
     } catch (thrown) {
@@ -179,7 +179,10 @@ export async function postMessage(
     }
 
     /* Discord read a refused message, and would refuse it again */
-    const refused = response !== undefined && response.status < 500;
+    const refused =
+      response !== undefined &&
+      response.status < 500 &&
+      response.status !== 429;
     const wait = refused ? undefined : RETRY_WAITS_MS[attempt];
     if (wait === undefined) throw new DiscordPostError(failure);
     console.warn(`[discord] ${failure}; trying again`);

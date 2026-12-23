@@ -199,28 +199,33 @@ export function PenNames({
   };
 
   return (
-    <Section title="Pen names" action={reloadButton}>
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-muted-foreground flex-1 text-sm">
-          Set from an article's panel in{" "}
-          <a
-            href="/articles"
-            className="hover:text-foreground underline underline-offset-4"
+    <Section
+      title="Pen names"
+      action={
+        <div className="flex items-center gap-2">
+          <Button
+            ref={pasteButton}
+            type="button"
+            variant="outline"
+            aria-expanded={pasting}
+            onClick={() => setPasting((on) => !on)}
           >
-            Articles
-          </a>
-          .
-        </p>
-        <Button
-          ref={pasteButton}
-          type="button"
-          variant="ghost"
-          aria-expanded={pasting}
-          onClick={() => setPasting((on) => !on)}
+            <ClipboardPasteIcon /> Paste rows
+          </Button>
+          {reloadButton}
+        </div>
+      }
+    >
+      <p className="text-muted-foreground -mt-3 text-sm">
+        Set from an article's panel in{" "}
+        <a
+          href="/articles"
+          className="hover:text-foreground underline underline-offset-4"
         >
-          <ClipboardPasteIcon /> Paste rows
-        </Button>
-      </div>
+          Articles
+        </a>
+        .
+      </p>
       {pasting && (
         <PasteRows
           archive={archive}

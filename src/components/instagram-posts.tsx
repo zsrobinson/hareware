@@ -69,7 +69,6 @@ export function InstagramPosts() {
             Or, create a
             <a
               href="/custom"
-              data-astro-prefetch
               /* merged, or the base's transparent border beats the outline's */
               className={cn(buttonVariants({ variant: "outline" }))}
             >

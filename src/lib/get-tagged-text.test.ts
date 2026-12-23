@@ -59,11 +59,23 @@ test("a table is a paragraph a row, with tabs between the cells", () => {
       "<table><tr><th>a</th><th>b</th></tr><tr><td>c</td><td>d</td></tr></table>",
     ),
   ).toEqual(["a\tb", "c\td"]);
+  /* an empty cell keeps its place */
+  expect(
+    paragraphs(
+      "<table><tr><th></th><th>Mon</th><th>Tue</th></tr><tr><td>Noon</td><td></td><td>Exam</td></tr></table>",
+    ),
+  ).toEqual(["\tMon\tTue", "Noon\t\tExam"]);
 });
 
 test("characters InDesign reads as its own go as codes", () => {
   expect(paragraphs("<p>a \\ &lt;b&gt; \u{1F642}</p>")).toEqual([
     "a <0x005C> <0x003C>b<0x003E> <0xD83D><0xDE42>",
+  ]);
+});
+
+test("italics inside bold are both", () => {
+  expect(paragraphs("<p><strong>a <em>b</em></strong></p>")).toEqual([
+    "<cTypeface:Bold>a <cTypeface:><cTypeface:Bold Italic>b<cTypeface:>",
   ]);
 });
 

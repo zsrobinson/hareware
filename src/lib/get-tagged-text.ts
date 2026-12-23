@@ -71,7 +71,9 @@ export function getTaggedText(body: Element[]) {
 
     if (BLOCK.test(name)) endParagraph();
     if (name === "LI") marker = markerOf(node as Element);
-    if (name === "BR" || (/^T[HD]$/.test(name) && line)) {
+    const nextCell =
+      /^T[HD]$/.test(name) && (node as Element).previousElementSibling;
+    if (name === "BR" || nextCell) {
       line += name === "BR" ? RETURN : "\t";
       spaced = true;
     }

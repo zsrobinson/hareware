@@ -106,9 +106,9 @@ function readEntryContent(document: Document) {
   document.querySelector(".entry-content")?.normalize();
 
   /* empty elements go, leaving any space they held: an italic space still
-     separates two words */
+     separates two words. An empty cell stays, or its row would shift */
   for (const el of document.querySelectorAll(".entry-content *"))
-    if (el.innerHTML.trim() === "" && el.tagName !== "BR")
+    if (el.innerHTML.trim() === "" && !el.matches("br, td, th"))
       el.replaceWith(el.textContent);
 
   const { byline, imageCredit } = readCredits(

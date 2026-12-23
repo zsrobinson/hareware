@@ -278,7 +278,7 @@ export function FilterBar({
   const search = (
     /* where only Customize would wrap, the search takes the first line
        instead, and the rest share the next */
-    <div className="relative min-w-0 flex-1 sm:min-w-24 @min-[27.5rem]:@max-[38rem]:group-has-[[data-view-filters]:empty]/filters:basis-full @2xl:min-w-36">
+    <div className="relative min-w-0 flex-1 sm:min-w-24 @min-[27.5rem]:@max-[38rem]:group-has-[[data-view-filters]:empty~[data-view-toolbar]:not(:empty)]/filters:basis-full @2xl:min-w-36">
       <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 z-10 size-4 -translate-y-1/2" />
       <ArchiveSearch
         archive={archive}
@@ -494,6 +494,7 @@ export function FilterBar({
         {/* the view's own controls, set apart from the filters */}
         <div
           ref={toolbarSlot}
+          data-view-toolbar
           /* where the row wraps (a custom range's two dates, a tablet) it may
              start a line, with nothing to divide */
           className={cn(
@@ -521,14 +522,17 @@ function useFittingPlaceholder(full: string, short: string) {
     let context: CanvasRenderingContext2D | null = null;
     const check = () => {
       /* nothing laid out (a test's document) has nothing to measure */
-      if (!input.clientWidth) return;
+      if (!input.offsetWidth) return;
       context ??= document.createElement("canvas").getContext("2d");
       if (!context) return;
       const style = getComputedStyle(input);
       context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      /* less the room a search field keeps for its clear button */
+      /* less its border, and the room a search field keeps for its clear
+         button. Not from `clientWidth`, which Chromium gives without the
+         padding for a search field */
       const room =
-        input.clientWidth -
+        input.offsetWidth -
+        2 -
         parseFloat(style.paddingLeft) -
         parseFloat(style.paddingRight) -
         20;

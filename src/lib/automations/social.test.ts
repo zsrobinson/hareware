@@ -304,6 +304,18 @@ test("a headline cannot ping the server through the ping", async () => {
   expect(body).not.toContain("@everyone");
 });
 
+test("a headline keeps its own asterisks, inside the bold", async () => {
+  const { discord } = mockWordPress([
+    post("&#8220;Oh f**k it&#8221;", "2026-09-03T10:00:00", "x"),
+  ]);
+
+  await sendSocialPing(env, eightAm);
+
+  expect(discord.mock.calls[0]![0].components[0].content).toBe(
+    `<@&${SOCIAL_ROLE_IDS.Thursday}> **“Oh f\\*\\*k it”**`,
+  );
+});
+
 test("posts that lost their dates are a failure, not a quiet day", async () => {
   const { date_gmt: _, ...undated } = post("A headline", "", "a-headline");
   mockWordPress([undated]);

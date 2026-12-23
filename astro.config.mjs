@@ -18,8 +18,8 @@ export default defineConfig({
   // these become _redirects rules, which the asset server answers with a 301
   // and without the Worker. the front door is the tool people came for. the
   // old admin urls are in Discord messages the bot has already posted, and
-  // one of them is what an alert tells somebody to go and read; the reminder,
-  // its log and its commands are all one page now
+  // one of them is what an alert tells somebody to go and read; the reminder
+  // and its log are one page now, and the bot's commands are gone
   redirects: {
     "/": "/generate",
     "/admin": "/reminder",

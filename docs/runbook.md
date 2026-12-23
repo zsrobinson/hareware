@@ -64,6 +64,7 @@ requests and errors.
 | "This tool is for the Editorial Board", to a board member | They lack the role, or `@Editorial Board` was deleted and made again.                                                                                                                                                                   |
 | Sign-in fails                                             | `DISCORD_CLIENT_SECRET` and `SESSION_SECRET` are set, and the address is one of the application's OAuth2 redirects.                                                                                                                     |
 | A banner that the Sheet cannot be read                    | The banner carries Google's own message: the key, the sharing, or a renamed tab.                                                                                                                                                        |
+| Every save to one tab fails, and other tabs save          | The tab may be out of rows, and HareWare adds none: open the Sheet, scroll to the end of that tab, and add a thousand.                                                                                                                  |
 | View counts unavailable                                   | `WORDPRESS_STATS_USER` and `WORDPRESS_STATS_PASSWORD`: that person may have left the site.                                                                                                                                              |
 | "WordPress is busy"                                       | WordPress.com is limiting requests. It passes by itself.                                                                                                                                                                                |
 | Articles missing or miscounted                            | `/problems` first. The credit line is fixed in WordPress; a pseudonym is set in Articles here.                                                                                                                                          |
@@ -91,9 +92,9 @@ success without doing the thing. Read it before fixing any of them.
 ### If the Sheet is damaged
 
 This has not been tried. HareWare keeps no history of the Sheet, so recovery is
-Google's.
-In the Sheet, **File → Version history → See version history** restores an
-earlier state. HareWare's own saves appear there as the service account.
+Google's. In the Sheet, **File → Version history → See version history**
+restores an earlier state. HareWare's own saves appear there as the service
+account.
 
 If the Sheet itself is lost, start from a copy or a new spreadsheet: share it
 with the service account as **Editor**, then set `GOOGLE_SHEET_ID` for
@@ -193,9 +194,10 @@ Semesters are fixed: Spring is January to May, Fall is June to December.
 Then, about ten minutes:
 
 1. **Does each account still have somebody?** Go down the first table. The ones
-   that lapse quietly are personal: the WordPress account behind the view counts,
-   the Google accounts that own the Sheet and the Cloud project, and the Discord
-   account that owns the application. Google may delete a personal account
+   that lapse quietly are personal: the WordPress account behind the view
+   counts, the Google accounts that own the Sheet and the Cloud project, and the
+   Discord account that owns the application. Google may delete a personal
+   account
    [unused for two years](https://support.google.com/accounts/answer/12418290),
    and Discord
    [does the same](https://support.discord.com/hc/en-us/articles/5106714856215-Inactive-Account-Deletion).
@@ -204,9 +206,10 @@ Then, about ten minutes:
    the owner's, shared with nobody new. It holds real names: never download it
    into this repository or post it in a channel.
 3. **Will anything be billed or expire?** The domain, and the WordPress.com plan.
-4. **Node.** `.nvmrc` names the version builds use. Move to a newer
-   long-term release before its [end of life](https://github.com/nodejs/Release#release-schedule);
-   Node 24's is April 2028. The compatibility date in `wrangler.jsonc` can stay:
+4. **Node.** `.nvmrc` names the version builds use. Move to a newer long-term
+   release before its
+   [end of life](https://github.com/nodejs/Release#release-schedule); Node 24's
+   is April 2028. The compatibility date in `wrangler.jsonc` can stay:
    Cloudflare supports
    [old dates forever](https://developers.cloudflare.com/workers/configuration/compatibility-dates/).
 5. **Dependency pull requests.** Merge or close what has piled up
@@ -220,8 +223,10 @@ remove anybody.
 - **Cloudflare**: Manage Account → Members, or move the Worker as below.
 - **GitHub**: a collaborator on the repository, or transfer it. After a transfer,
   reconnect Workers Builds, check `main` is still protected, and change the
-  repository's name in `src/components/sidebar-account.tsx` and
-  `.github/workflows/dependabot-auto-merge.yml`.
+  repository's name in `src/components/sidebar-account.tsx`,
+  `.github/workflows/dependabot-auto-merge.yml` and
+  `.github/workflows/reminder-check.yml`: both workflows skip a repository of
+  any other name, and say nothing.
 - **Discord**: the application's owner can move it to a
   [Team](https://docs.discord.com/developers/topics/teams), which several people
   can belong to. It cannot be moved back.
@@ -243,7 +248,8 @@ until then.
    `wrangler.jsonc`, in both places. `npm run db:migrate` makes an empty log. To
    keep the old one, `wrangler d1 export` it instead and load the file; it names
    people, so keep it out of the repository. If the address is changing, change
-   `HAREWARE_ORIGIN` in `src/lib/automations/config.ts` and the README too, and
+   `HAREWARE_ORIGIN` in `src/lib/automations/config.ts`, the addresses in
+   `.github/workflows/reminder-check.yml` and the README too, and
    remove the `rabbit.js` tag from `src/layouts/dashboard.astro` or have it count
    the new host: that script is the first maintainer's. Merge.
 3. Connect Workers Builds to the new account with

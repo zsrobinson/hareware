@@ -41,7 +41,7 @@ instead of another. It remembers a nonce only for "the past few minutes"
 **The alert about a failed run needs everything the run needed.** It is posted
 by the same Worker with the same bot token, so a cron that never fires or a
 revoked token alerts nobody. `/api/health` says whether the last run happened
-and worked, and the Reminder check workflow asks it every morning from GitHub
+and worked, and the Reminder check workflow asks it twice a day from GitHub
 and opens an issue when the answer is no. It reads the log, so a morning that
 posted but could not write its row is reported as one that did not run: look in
 the channel before sending it again.

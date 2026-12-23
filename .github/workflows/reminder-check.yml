@@ -1,6 +1,6 @@
 name: Reminder check
 
-# Asks HareWare each morning whether the 8am social reminder ran, and opens an
+# Asks HareWare twice a day whether the 8am social reminder ran, and opens an
 # issue if it did not. A reminder that fails also says so in Discord, but from
 # the same Worker with the same bot token, so a cron that never fired or a
 # revoked token would tell nobody. This is the outside look.
@@ -14,8 +14,9 @@ name: Reminder check
 on:
   schedule:
     # well after 8am, so a slow run has finished, and off the hour, when GitHub
-    # delays or drops scheduled runs
-    - cron: "17 9 * * *"
+    # delays or drops scheduled runs. Twice, because a dropped run tells nobody:
+    # the first look never came the day this was added (2026-12-23)
+    - cron: "17 9,13 * * *"
       timezone: America/New_York
   workflow_dispatch:
 
@@ -36,7 +37,7 @@ jobs:
             --max-time 30 --retry 4 --retry-delay 90 --retry-all-errors \
             https://hareware.zsrobinson.com/api/health
 
-      # one open issue at a time: another bad morning is a comment on it
+      # one open issue at a time: another failed look is a comment on it
       - name: Say that it did not
         if: failure()
         env:

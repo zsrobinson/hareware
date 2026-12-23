@@ -8,7 +8,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useState } from "react";
 import { queryClient } from "~/lib/query-client";
 import { useHydrated } from "~/lib/use-hydrated";
-import { newsletterHtml, type NewsletterArticle } from "~/lib/newsletter";
+import {
+  newsletterHtml,
+  newsletterText,
+  type NewsletterArticle,
+} from "~/lib/newsletter";
 import {
   EMAIL_IMAGE_WIDTH,
   toSizedImage,
@@ -82,12 +86,12 @@ function Newsletter({ articles }: { articles: NewsletterArticle[] }) {
 
   const copy = async () => {
     try {
-      const plain = new DOMParser().parseFromString(html, "text/html").body
-        .innerText;
       await navigator.clipboard.write([
         new ClipboardItem({
           "text/html": new Blob([html], { type: "text/html" }),
-          "text/plain": new Blob([plain], { type: "text/plain" }),
+          "text/plain": new Blob([newsletterText(html)], {
+            type: "text/plain",
+          }),
         }),
       ]);
       setCopied("yes");

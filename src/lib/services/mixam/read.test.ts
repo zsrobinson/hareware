@@ -178,14 +178,27 @@ async function askThirty(answers: (seconds: number) => boolean) {
     ),
   );
   await vi.runAllTimersAsync();
-  return { asked, points: await Promise.all(points) };
+  /* what the page's Try again does, for the price */
+  const askAgain = async () => {
+    const pressed = seconds();
+    const again = fresh
+      .readQuote(spec, { copies: 1, pages: 8 }, catalog)
+      .catch(() => undefined)
+      .then(() => seconds() - pressed);
+    await vi.runAllTimersAsync();
+    return again;
+  };
+  return { asked, points: await Promise.all(points), askAgain };
 }
 
 test("when Mixam is down, every point says so within seconds", async () => {
-  const { asked, points } = await askThirty(() => false);
+  const { asked, points, askAgain } = await askThirty(() => false);
   expect(points.every(({ ok }) => !ok)).toBe(true);
   expect(Math.max(...points.map(({ at }) => at))).toBeLessThan(10);
   expect(asked.length).toBeLessThan(12);
+  /* and again, however often it is pressed */
+  for (let press = 0; press < 3; press++)
+    expect(await askAgain()).toBeLessThan(13);
 });
 
 test("after a short refusal the price still comes first, asked no faster", async () => {

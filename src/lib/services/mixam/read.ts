@@ -133,6 +133,8 @@ async function inTurn<T>(
           rest = Math.min(rest * 2, 30_000);
         }
         if (tries < TRIES) continue;
+        /* given up: the points left, or Try again, begin with a short rest */
+        rest = BACKOFF_MS;
         const unanswered = waiting.filter((p) => p.since > lastAnswered);
         waiting = waiting.filter((p) => !unanswered.includes(p));
         for (const { giveUp } of unanswered) giveUp(error);

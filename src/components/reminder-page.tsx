@@ -62,10 +62,7 @@ export function ReminderPage() {
         ) : (
           <ul className="divide-y rounded-lg border text-sm">
             {next.articles.map((article) => (
-              <li
-                key={article.link}
-                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-3 py-2.5"
-              >
+              <li key={article.link} className="space-y-0.5 px-3 py-2.5">
                 <a
                   href={article.link}
                   target="_blank"
@@ -74,9 +71,7 @@ export function ReminderPage() {
                 >
                   {article.title}
                 </a>
-                <span className="text-muted-foreground text-xs whitespace-nowrap">
-                  {article.at}
-                </span>
+                <p className="text-muted-foreground text-xs">{article.at}</p>
               </li>
             ))}
           </ul>

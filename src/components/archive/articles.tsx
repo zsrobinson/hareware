@@ -10,7 +10,7 @@ import {
 import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
 import { DataTable, sortable } from "~/components/data-table";
 import { FieldNote, FieldRow, FieldRows } from "~/components/field-row";
-import { SidePanel, useIsPhone, useRoomBesidePanel } from "~/components/panel";
+import { SidePanel, useIsPhone } from "~/components/panel";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import {
@@ -113,24 +113,22 @@ function ProblemsLink({
   );
 }
 
-/* what a narrower table leaves out until someone asks for it, so none of
-   it is cut off at the edge: beside a panel on a smaller laptop, and on a
-   phone */
-const BESIDE_PANEL = ["section", "image", "other", "words"];
+/* what a table too narrow for every column leaves out first to last, so none
+   is cut off at its edge: on a tablet, or beside a panel. A phone, all:
+   it writes the date under the title */
+const DROP = ["words", "other", "image", "section", "writer", "date"];
 
 /* the column whose "—" already says a credit is missing */
 const CREDIT_COLUMN: Partial<Record<ProblemKind, Role>> = {
   "no-writer": "writer",
   "no-image": "image",
 };
-/* a phone writes the date under the title, unless the table is sorted by it */
-const ON_PHONE = ["date", "writer", ...BESIDE_PANEL];
-
 /* every column a view of articles can show, by its id in ./views; none
    depends on which row is open (see open-row.tsx) */
 const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   {
     id: "date",
+    size: 104,
     accessorFn: (article) => easternDate(article.publishedAt),
     header: sortable(COLUMN_NAMES.date),
     meta: { csvHeader: COLUMN_NAMES.date },
@@ -142,6 +140,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   },
   {
     id: "title",
+    size: 192,
     accessorKey: "title",
     header: sortable(COLUMN_NAMES.title),
     meta: { csvHeader: COLUMN_NAMES.title },
@@ -159,7 +158,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
       return (
         /* fits beside the date on a phone-wide window that shows a
              scrollbar, so the table only scrolls when it must */
-        <div className="max-w-md min-w-52 whitespace-normal">
+        <div className="max-w-md min-w-44 whitespace-normal">
           <RowOpener rowKey={String(row.original.id)} className="font-medium">
             {row.original.title}
           </RowOpener>
@@ -169,7 +168,10 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
               {!table.getColumn("section")?.getIsVisible() && (
                 <>
                   {" · "}
-                  <SectionName section={row.original.section} />
+                  <SectionName
+                    className="ml-0.5"
+                    section={row.original.section}
+                  />
                 </>
               )}
             </div>
@@ -185,6 +187,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   },
   {
     id: "section",
+    size: 124,
     accessorKey: "section",
     header: sortable(COLUMN_NAMES.section),
     meta: { csvHeader: COLUMN_NAMES.section },
@@ -192,6 +195,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   },
   ...ROLES.map((role): ColumnDef<ArchiveArticle, unknown> => ({
     id: role,
+    size: 160,
     accessorFn: (article) => namesFor(article, role),
     header: sortable(ROLE_NAMES[role]),
     meta: { csvHeader: ROLE_NAMES[role] },
@@ -205,6 +209,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   })),
   {
     id: "words",
+    size: 84,
     accessorKey: "words",
     header: sortable(COLUMN_NAMES.words, "right"),
     meta: { csvHeader: COLUMN_NAMES.words },
@@ -217,6 +222,7 @@ const EVERY_COLUMN: ColumnDef<ArchiveArticle, unknown>[] = [
   },
   {
     id: "views",
+    size: 82,
     /* unavailable is no number: blank in a CSV, last in a sort, and never
        read as zero */
     accessorFn: (article) =>
@@ -261,7 +267,6 @@ function Articles({
   columnsEdited,
 }: TableViewProps) {
   const phone = useIsPhone();
-  const roomy = useRoomBesidePanel();
   const editing = openRow.open === null ? null : Number(openRow.open);
 
   const rows = useMemo(
@@ -313,12 +318,8 @@ function Articles({
         controls={(controls) => <ShellTableControls {...controls} />}
         selected={(row) => row.id === editing}
         /* the column a table is sorted by is never one it leaves out */
-        hidden={(phone
-          ? ON_PHONE
-          : article && !roomy
-            ? BESIDE_PANEL
-            : []
-        ).filter((id) => id !== sorting[0]?.id)}
+        hidden={phone ? DROP.filter((id) => id !== sorting[0]?.id) : undefined}
+        drop={DROP}
         caption={
           <ViewHeading
             title={heading.title}
@@ -370,7 +371,7 @@ export function ArticlePanel({
       <div className="-mt-3 space-y-3">
         <p className="text-muted-foreground text-xs">
           {formatDate(article.publishedAt)} ·{" "}
-          <SectionName section={article.section} />
+          <SectionName className="ml-0.5" section={article.section} />
         </p>
         <Credited article={article} />
         <div className="flex flex-wrap gap-2">

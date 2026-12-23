@@ -49,14 +49,14 @@ export function Chips<T extends string | number>({
           disabled={option.disabled}
           className={cn(
             buttonVariants({ variant: "outline", size: cards ? "lg" : "sm" }),
-            "data-checked:border-primary data-checked:bg-primary/10 data-checked:text-foreground dark:data-checked:border-primary dark:data-checked:bg-primary/15",
+            "group/chip data-checked:border-primary data-checked:bg-primary/10 data-checked:text-foreground dark:data-checked:border-primary dark:data-checked:bg-primary/15",
             cards &&
               "h-auto flex-col items-start gap-0.5 px-3 py-2 text-left whitespace-normal",
           )}
         >
           <span>{option.label}</span>
           {option.note && (
-            <span className="text-muted-foreground text-xs font-normal tabular-nums">
+            <span className="text-muted-foreground group-data-checked/chip:text-foreground/70 text-xs font-normal tabular-nums">
               {option.note}
             </span>
           )}

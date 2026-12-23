@@ -80,6 +80,7 @@ export function TitleSlide({
       {imageURI ? (
         <img
           src={imageURI}
+          alt=""
           // photon allows cors, so the png renderer can reuse the cached image
           crossOrigin={imageURI.startsWith("data:") ? undefined : "anonymous"}
           className="bg-secondary aspect-video w-full"
@@ -116,7 +117,7 @@ export function TitleSlide({
               </div>
             )}
 
-            <img src="/hare-logo.webp" className="h-14 w-14" />
+            <img src="/hare-logo.webp" alt="" className="h-14 w-14" />
 
             {state.imageByline && (
               <div

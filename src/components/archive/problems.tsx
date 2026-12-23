@@ -279,7 +279,7 @@ function ArticleProblems({
           </a>
           <p className="text-muted-foreground text-sm">
             {formatDate(article.publishedAt)} ·{" "}
-            <SectionName section={article.section} />
+            <SectionName className="ml-0.5" section={article.section} />
           </p>
         </div>
         <ul className="space-y-1.5 text-sm">

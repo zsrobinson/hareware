@@ -174,9 +174,11 @@ export function ViewTabs({
       const footprint = tab.parentElement!;
       const left = footprint.offsetLeft;
       const right = left + footprint.offsetWidth;
-      if (left < strip.scrollLeft) strip.scrollLeft = left;
-      else if (right > strip.scrollLeft + strip.clientWidth)
-        strip.scrollLeft = right - strip.clientWidth;
+      /* clear of the fade at either end */
+      const fade = strip.clientWidth * 0.08;
+      if (left - fade < strip.scrollLeft) strip.scrollLeft = left - fade;
+      else if (right + fade > strip.scrollLeft + strip.clientWidth)
+        strip.scrollLeft = right + fade - strip.clientWidth;
     };
     reveal();
     const observer = new ResizeObserver(reveal);
@@ -267,14 +269,14 @@ export function ViewTabs({
           <ChevronDownIcon />
         </span>
       </div>
-      <div className="flex min-w-0 gap-1">
+      {/* the rule under the row is a background, not a border: tabs pulled
+          over a border made the strip scroll down by a pixel */}
+      <div className="flex min-w-0 gap-1 bg-[linear-gradient(to_top,var(--color-border)_1px,transparent_1px)]">
         <div
           ref={list}
           role="tablist"
           aria-label="Views"
-          /* the rule under the row is a background, not a border: tabs
-           pulled over a border made the strip scroll down by a pixel */
-          className="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-x-1 overflow-x-auto overflow-y-hidden bg-[linear-gradient(to_top,var(--color-border)_1px,transparent_1px)]"
+          className="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-x-1 overflow-x-auto overflow-y-hidden"
           style={{ maskImage: fade }}
           onKeyDown={(event) => {
             /* the tabs pattern: arrows move between every view, folded or

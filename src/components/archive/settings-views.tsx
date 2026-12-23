@@ -109,7 +109,7 @@ function PageViewsList({
         {views.views.map(({ view, updatedAt, updatedBy }) => (
           <li key={view.id} className={row}>
             <span className="min-w-0 flex-1 truncate">{view.label}</span>
-            <span className="text-muted-foreground shrink-0 text-xs">
+            <span className="text-muted-foreground shrink-0 pr-1.5 text-xs">
               {updatedAt
                 ? `Saved by ${updatedBy || "someone"}, ${formatDateTime(updatedAt)}`
                 : "Starter view"}

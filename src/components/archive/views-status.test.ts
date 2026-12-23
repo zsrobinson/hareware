@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { viewsStatus } from "./archive-shell";
+import { viewsStatus } from "./freshness";
 
 const now = Date.parse("2026-11-09T16:00:00Z");
 const unavailable = {

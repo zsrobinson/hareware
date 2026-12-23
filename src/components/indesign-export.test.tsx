@@ -43,6 +43,17 @@ test("says which text did not make it into the file", () => {
   );
 });
 
+test("the title and credits are text, not markup", () => {
+  open(
+    "Q&#038;A with <em>The Hare</em>",
+    "<p>Article by: Ada Example</p><p>Body.</p><p><em>Image Credits: Bo Sample &amp; Dee Invented</em></p>",
+  );
+  const field = (name: string) =>
+    screen.getByLabelText<HTMLInputElement>(name).value;
+  expect(field("Title")).toBe("Q&A with The Hare");
+  expect(field("Image byline")).toBe("Image by Bo Sample & Dee Invented");
+});
+
 test("with no article named, recent ones open in this tool", () => {
   vi.stubGlobal("matchMedia", noMedia);
   window.history.replaceState(null, "", "/magazine");

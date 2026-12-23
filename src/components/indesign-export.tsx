@@ -20,6 +20,7 @@ import {
   toOriginalImage,
   toSizedImage,
 } from "~/lib/services/wordpress/image-url";
+import { parseDocument, textOf } from "~/lib/services/wordpress/parse-document";
 import type { scrapeArticle } from "~/lib/services/wordpress/scrape-article";
 import { slugify } from "~/lib/utils";
 import { ArticleLink } from "./article-link";
@@ -60,8 +61,9 @@ export function InDesignExport() {
 }
 
 function Fields({ article }: { article: Article }) {
-  const { title, author, image, imageCredits, section, date, body, leftOut } =
-    article;
+  const { author, image, imageCredits, section, date, body, leftOut } = article;
+  /* html where it was read; this goes into InDesign as it is */
+  const title = textOf(parseDocument(article.title).body);
   const { output, unprocessed } = getTaggedText(body);
   const name = slugify(title);
 

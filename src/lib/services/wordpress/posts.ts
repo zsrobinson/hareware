@@ -42,10 +42,26 @@ export async function allPosts(
   onPage?: (read: number, total: number) => void,
   read: ReadOptions = {},
 ): Promise<Post[]> {
-  const posts: Post[] = [];
+  /* WordPress's cache keeps each page on its own, so just after a post is
+     published one page can hold it while the next is from before: a post is
+     on both, or on neither. Read past the cache, they agree */
+  const posts =
+    (await everyPage(onPage, read)) ??
+    (await everyPage(onPage, { ...read, fresh: true }));
+  if (!posts) throw new Error("wordpress posts changed while being read");
+  return posts;
+}
+
+/* every page's posts, or null when they are not as many as WordPress says */
+async function everyPage(
+  onPage: ((read: number, total: number) => void) | undefined,
+  read: ReadOptions,
+): Promise<Post[] | null> {
+  const posts = new Map<number, Post>();
+  const totals = new Set<number>();
 
   for (let page = 1; ; page++) {
-    const { rows, totalPages } = await readPage(
+    const { rows, totalPages, total } = await readPage(
       {
         page: String(page),
         _fields: "id,date_gmt,link,title,categories,content",
@@ -53,9 +69,16 @@ export async function allPosts(
       `posts page ${page}`,
       read,
     );
-    posts.push(...rows);
+    for (const post of rows) posts.set(post.id, post);
+    if (total !== null) totals.add(total);
+    /* a full page and no count: there may be more, and no way to tell */
+    else if (rows.length >= PER_PAGE)
+      throw new Error("wordpress did not say how many posts there are");
     onPage?.(page, totalPages);
-    if (page >= totalPages) return posts;
+    if (page < totalPages) continue;
+
+    const agree = [...totals].every((count) => count === posts.size);
+    return agree ? [...posts.values()] : null;
   }
 }
 
@@ -102,7 +125,7 @@ async function readPage(
   query: Record<string, string>,
   describe: string,
   read: ReadOptions = {},
-): Promise<{ rows: Post[]; totalPages: number }> {
+): Promise<{ rows: Post[]; totalPages: number; total: number | null }> {
   const params = new URLSearchParams({
     per_page: String(PER_PAGE),
     status: "publish",
@@ -121,10 +144,16 @@ async function readPage(
     throw new Error(`wordpress ${describe} did not answer a list`);
 
   /* absent on an empty result; never let it become NaN (silent-failures.md) */
-  const header = Number(response.headers.get("x-wp-totalpages"));
-  const totalPages = Number.isFinite(header) && header > 0 ? header : 1;
+  const count = (name: string) => {
+    const header = Number(response.headers.get(name));
+    return Number.isFinite(header) && header > 0 ? header : null;
+  };
 
-  return { rows: (body as ApiPost[]).map(toPost), totalPages };
+  return {
+    rows: (body as ApiPost[]).map(toPost),
+    totalPages: count("x-wp-totalpages") ?? 1,
+    total: count("x-wp-total"),
+  };
 }
 
 function toPost(row: ApiPost): Post {

@@ -115,25 +115,32 @@ const EDITS: Record<
 };
 const OPTIONS = Object.keys(EDITS) as (keyof typeof EDITS)[];
 
-test("whatever is edited, and in whatever order, both images are of the slides as they are", async () => {
-  await open();
-  /* always to the value it does not have */
-  const change = (option: keyof typeof EDITS) => {
-    const [one, other] = EDITS[option];
-    const now = useLayoutState.getState()[option];
-    edit({ [option]: now === one ? other : one });
-  };
-  /* together, before the first is drawn, and while it is being drawn */
-  for (const gap of [0, 100, PAUSE_MS + DRAWING_MS / 2])
-    for (const first of OPTIONS)
-      for (const second of OPTIONS) {
-        change(first);
-        await wait(gap);
-        change(second);
-        await settle();
-        expect(upToDate(), `${first}, ${gap} ms, ${second}`).toEqual(SLIDES);
-      }
-});
+/* the second edit comes with the first, before the first is drawn, and while it
+   is being drawn. One test for each pair of a gap and a first edit: together
+   they outlast a test's time on a slow machine */
+test.each(
+  [0, 100, PAUSE_MS + DRAWING_MS / 2].flatMap((gap) =>
+    OPTIONS.map((first) => ({ first, gap })),
+  ),
+)(
+  "both images are of the slides as they are, $first edited and anything else $gap ms later",
+  async ({ first, gap }) => {
+    await open();
+    /* always to the value it does not have */
+    const change = (option: keyof typeof EDITS) => {
+      const [one, other] = EDITS[option];
+      const now = useLayoutState.getState()[option];
+      edit({ [option]: now === one ? other : one });
+    };
+    for (const second of OPTIONS) {
+      change(first);
+      await wait(gap);
+      change(second);
+      await settle();
+      expect(upToDate(), second).toEqual(SLIDES);
+    }
+  },
+);
 
 test("a drawing an edit has overtaken is thrown away, though it ends last", async () => {
   await open();
